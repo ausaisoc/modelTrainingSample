@@ -36,7 +36,7 @@ extern "C" {
         masked: bool,
         out: *mut f32,
     ) -> Error;
-    fn update(s: Handle, lr: f32, out: *mut f32) -> Error;
+    fn update(s: Handle, lr: f32, protect_embedding: bool, out: *mut f32) -> Error;
 }
 fn check(error: Error) -> Result<()> {
     if !error.is_null() {
@@ -54,6 +54,7 @@ pub struct Engine {
     time: i32,
     decode: bool,
     pub step: usize,
+    protect_embedding: bool,
 }
 impl Drop for Engine {
     fn drop(&mut self) {
@@ -88,6 +89,7 @@ impl Engine {
         let engine = Self {
             handle,
             program: graph,
+            protect_embedding: size.isolated(),
             batch,
             time,
             decode,
@@ -141,7 +143,12 @@ impl Engine {
     pub fn update(&mut self, lr: f32) -> Result<[f32; 2]> {
         let mut stats = [0.; 2];
         unsafe {
-            check(update(self.handle, lr, stats.as_mut_ptr()))?;
+            check(update(
+                self.handle,
+                lr,
+                self.protect_embedding,
+                stats.as_mut_ptr(),
+            ))?;
         }
         self.step += 1;
         Ok(stats)

@@ -23,6 +23,9 @@ pub struct Tune {
     size: Size,
     #[arg(long)]
     base: PathBuf,
+    /// Interleave one natural text batch after five chat batches for a single epoch.
+    #[arg(long)]
+    replay: bool,
     #[arg(long)]
     run: PathBuf,
     #[arg(long)]
@@ -159,12 +162,24 @@ pub fn score(o: Score) -> Result<()> {
         n += count;
     }
     let ce = total / n as f64;
+    drop(engine);
+    let sweep = recall(o.size, &o.checkpoint)?;
     println!(
         "{}",
-        json!({"text_ce":text_ce,"text_ppl":text_ce.exp(),"by_source":by_source,
+        json!({"colour_recall_by_gap":sweep,"text_ce":text_ce,"text_ppl":text_ce.exp(),"by_source":by_source,
         "sampled_targets_per_stream":8192,"assistant_ce":ce,"assistant_ppl":ce.exp(),"assistant_tokens":n,"conversations":rows.len()})
     );
     Ok(())
+}
+fn replay_step(index: usize, replay: bool) -> bool {
+    replay && index % 6 == 5
+}
+fn chat_index(index: usize, replay: bool) -> usize {
+    if replay {
+        index - index / 6
+    } else {
+        index
+    }
 }
 pub fn tune(o: Tune) -> Result<()> {
     fs::create_dir_all(&o.run)?;
@@ -178,9 +193,34 @@ pub fn tune(o: Tune) -> Result<()> {
     ensure!(path != o.base);
     let (rows, meta) = chats("train", None)?;
     let per = rows.len().div_ceil(B);
-    let total = 2 * per;
+    let epochs = if o.replay { 1 } else { 2 };
+    let text_root = Path::new("data/processed/english_expanded");
+    let text_meta = if o.replay {
+        metadata(text_root)?
+    } else {
+        Value::Null
+    };
+    let natural = if o.replay {
+        train::read(text_root, "train", &text_meta)?
+    } else {
+        vec![]
+    };
+    let text_order = if o.replay {
+        train::shuffled((natural.len() - 1) / T, 1337)
+    } else {
+        vec![]
+    };
+    let total = if o.replay {
+        per + per / 5
+    } else {
+        epochs * per
+    };
+    ensure!(
+        !o.replay || text_order.len() >= B * (per / 5),
+        "insufficient replay data"
+    );
     let recipe = json!({"version":1,"base_sha256":digest(&o.base)?,"chat":meta,"steps":total,
-        "size":format!("{:?}",o.size),"batch":B,"seed":42,"epochs":2,"peak_lr":0.00002})
+        "size":format!("{:?}",o.size),"batch":B,"seed":42,"epochs":epochs,"peak_lr":0.00002,"replay":text_meta})
     .to_string();
     let source = if o.resume { &path } else { &o.base };
     let mut model = Engine::new(
@@ -195,37 +235,89 @@ pub fn tune(o: Tune) -> Result<()> {
     let end = o.stop_after.unwrap_or(total).min(total);
     ensure!(end > 0 && model.step <= end);
     println!(
-        "MLX assistant-only SFT from {} to {end} of {total}",
-        model.step
+        "MLX SFT from {} to {end} of {total} replay={}",
+        model.step, o.replay
     );
-    for epoch in 0..2 {
-        let order = train::shuffled(rows.len(), 42 + epoch as u64);
-        for (i, chunk) in order.chunks(B).enumerate() {
-            let step = epoch * per + i + 1;
-            if step <= model.step {
-                continue;
+    let mut order = vec![];
+    for index in model.step..end {
+        let (x, y, _, kind) = if replay_step(index, o.replay) {
+            let offset = (index / 6) * B;
+            let (x, y) = train::batch(&natural, &text_order[offset..offset + B]);
+            (x, y, B * T, "replay")
+        } else {
+            let i = chat_index(index, o.replay);
+            let epoch = i / per;
+            let pos = i % per;
+            if order.is_empty() || pos == 0 {
+                order = train::shuffled(rows.len(), 42 + epoch as u64);
             }
-            if step > end {
-                return Ok(());
-            }
-            let examples: Vec<_> = chunk.iter().map(|&i| &rows[i]).collect();
-            let (x, y, _) = batch(&examples);
-            let [loss, _] = model.loss(&x, &y, 1.)?;
-            model.update(train::lr(step, total) / 15.)?;
-            if step == 1 || step % 10 == 0 || step == end {
-                println!("step {step}/{total} assistant_ce={loss:.5}");
-            }
-            if step % 500 == 0 || step == end {
-                let tmp = o.run.join("chat.tmp.safetensors");
-                model.save(tmp.to_str().unwrap(), &recipe)?;
-                File::open(&tmp)?.sync_all()?;
-                fs::rename(tmp, &path)?;
-            }
+            let slice = &order[pos * B..((pos + 1) * B).min(rows.len())];
+            let examples: Vec<_> = slice.iter().map(|&j| &rows[j]).collect();
+            let (x, y, count) = batch(&examples);
+            (x, y, count, "assistant")
+        };
+        let step = index + 1;
+        let [loss, _] = model.loss(&x, &y, 1.)?;
+        model.update(train::lr(step, total) / 15.)?;
+        if step <= 6 || step % 10 == 0 || step == end {
+            println!("step {step}/{total} {kind}_ce={loss:.5}");
+        }
+        if step % 500 == 0 || step == end {
+            let tmp = o.run.join("chat.tmp.safetensors");
+            model.save(tmp.to_str().unwrap(), &recipe)?;
+            File::open(&tmp)?.sync_all()?;
+            fs::rename(tmp, &path)?;
         }
     }
     Ok(())
 }
 
+// Balanced forced choice. The filler is identical for every colour assignment.
+// Each option is exactly one London token, including its leading space.
+fn recall(size: Size, file: &Path) -> Result<Value> {
+    let tok = tokenizer(Path::new(
+        "experiments/london-1800-1875/v0.5/v0.5/tokenizer_london",
+    ))?;
+    let engine = Engine::new(
+        size,
+        1,
+        CONTEXT,
+        42,
+        true,
+        file.to_str().context("invalid path")?,
+        "",
+    )?;
+    let colours = [" red", " blue", " green", " black"];
+    let mut candidates = vec![];
+    for word in colours {
+        let ids = encode(&tok, word, false)?;
+        ensure!(ids.len() == 1);
+        candidates.push(ids[0] as usize);
+    }
+    let filler=encode(&tok," The road runs past the houses and down to the harbour. A cart arrived at noon. The tide was turning.",false)?;
+    let mut scores = json!({});
+    for gap in [0, 64, 192, 384] {
+        let mut correct = 0;
+        for person in ["Mary", "Thomas", "Alice", "John"] {
+            for (target, colour) in colours.iter().enumerate() {
+                let mut prompt = encode(&tok, &format!("{person} owns a{colour} coat."), false)?;
+                prompt.extend(filler.iter().copied().cycle().take(gap));
+                prompt.extend(encode(
+                    &tok,
+                    &format!(" The colour of {person}'s coat is"),
+                    false,
+                )?);
+                let logits = engine.logits(&prompt)?;
+                let best = (0..4)
+                    .max_by(|&i, &j| logits[candidates[i]].total_cmp(&logits[candidates[j]]))
+                    .unwrap();
+                correct += usize::from(best == target);
+            }
+        }
+        scores[gap.to_string()] = json!({"correct":correct,"cases":16});
+    }
+    Ok(scores)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,5 +333,16 @@ mod tests {
         assert_eq!(&x[..5], &[10, 11, 12, 13, 1]);
         assert_eq!(&y[..5], &[-100, -100, 13, 2, -100]);
         assert!(y[4..].iter().all(|&v| v == -100));
+    }
+
+    #[test]
+    fn replay_preserves_all_chats() {
+        let order: Vec<_> = (0..31_272)
+            .filter(|&i| !replay_step(i, true))
+            .map(|i| chat_index(i, true))
+            .collect();
+        assert_eq!(order, (0..26_060).collect::<Vec<usize>>());
+        assert_eq!(chat_index(6, true), 5);
+        assert_eq!(chat_index(6, false), 6);
     }
 }

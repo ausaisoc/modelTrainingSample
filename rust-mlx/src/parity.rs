@@ -40,3 +40,31 @@ pub fn check(size: Size, dir: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+/// Counterfactual packed documents. Only the unrelated prefix changes.
+pub fn compare(file: &Path) -> Result<()> {
+    use crate::train;
+    let data = Path::new("data/processed/english_expanded");
+    let meta = serde_json::from_slice(&fs::read(data.join("metadata.json"))?)?;
+    let ids = train::read(data, "val", &meta)?;
+    for size in [Size::Full, Size::Isolated, Size::Hybrid] {
+        let path = file.to_str().unwrap();
+        let infer = Engine::new(size, 1, 192, 42, true, path, "")?;
+        let mut worst = 0f32;
+        for split in [31, 32, 33, 127, 149] {
+            let mut x: Vec<_> = (0..191).map(|i| 100 + i as u32).collect();
+            x[split] = 2;
+            let a = infer.logits(&x)?;
+            x[..split].fill(999);
+            let b = infer.logits(&x)?;
+            for (m, n) in a.iter().zip(b) {
+                worst = worst.max((m - n).abs());
+            }
+        }
+        let mut model = Engine::new(size, 8, 512, 42, false, path, "")?;
+        let ce = train::evaluate(&mut model, &ids, 8)?;
+        println!("{size:?} max_cross_document_logit_delta={worst:.8} validation_ce={ce:.6}");
+        ensure!(!size.isolated() || worst < 1e-4, "cross-document leakage");
+    }
+    Ok(())
+}

@@ -54,7 +54,7 @@ pub fn read(path: &Path, split: &str, meta: &Value) -> Result<Vec<u16>> {
     );
     Ok(ids)
 }
-fn batch(ids: &[u16], indices: &[usize]) -> (Vec<i32>, Vec<i32>) {
+pub fn batch(ids: &[u16], indices: &[usize]) -> (Vec<i32>, Vec<i32>) {
     let mut x = Vec::with_capacity(indices.len() * LENGTH);
     let mut y = Vec::with_capacity(indices.len() * LENGTH);
     for &i in indices {

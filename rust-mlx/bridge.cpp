@@ -40,7 +40,7 @@ static Shape dims(const int32_t *d) {
 }
 
 static array op(const Op &o, const Arrays &v, const Arrays &w,
-                const array &input, int last) {
+                const array &input, int last, bool masked) {
   std::string_view tag(o.tag);
   auto d = o.d;
   if (tag == "param")
@@ -111,6 +111,10 @@ static array op(const Op &o, const Arrays &v, const Arrays &w,
     return softmax(x, -1, true);
   if (tag == "ge")
     return greater_equal(x, y);
+  if (tag == "boundary")
+    return masked ? zeros(input.shape()) : astype(equal(x, array(2)), float32);
+  if (tag == "same")
+    return equal(x, y);
   if (tag == "eq")
     return astype(equal(x, y), float32);
   if (tag == "where")
@@ -218,7 +222,7 @@ const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
       Arrays v;
       v.reserve(n);
       for (size_t i = 0; i + 1 < n; ++i) {
-        v.push_back(op(ops[i], v, w, input, last));
+        v.push_back(op(ops[i], v, w, input, last, masked));
       }
       auto &result = ops[n - 1];
       auto logits = v.at(result.x);
@@ -266,7 +270,7 @@ const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
   }
   END;
 }
-const char *update(State *s, float lr, float *stats) {
+const char *update(State *s, float lr, bool protect_embedding, float *stats) {
   TRY {
     Arrays squares;
     for (auto &g : s->grad)
@@ -286,7 +290,9 @@ const char *update(State *s, float lr, float *stats) {
       auto v = s->v[i] * 0.95f + square(g) * 0.05f;
       s->m[i] = m;
       s->v[i] = v;
-      s->w[i] = s->w[i] * (1.f - 0.01f * lr) -
+      auto wd =
+          protect_embedding && s->names[i] == "embed.weight" ? 0.f : 0.01f;
+      s->w[i] = s->w[i] * (1.f - wd * lr) -
                 (lr / corr1) * m / (sqrt(v / corr2) + 1e-8f);
       result.insert(result.end(), {m, v, s->w[i]});
     }

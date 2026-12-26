@@ -15,6 +15,42 @@ const STD: f32 = 0.02;
 pub enum Size {
     Small,
     Full,
+    /// Reset every sequence mixer at packed document boundaries.
+    Isolated,
+    /// Document isolation and full causal attention in the last block of each pass.
+    Hybrid,
+}
+impl Size {
+    pub fn isolated(self) -> bool {
+        matches!(self, Self::Isolated | Self::Hybrid)
+    }
+}
+struct Boundaries<'g> {
+    segments: T<'g>,
+    taps: [T<'g>; 4],
+    carry: T<'g>,
+    local: T<'g>,
+}
+impl<'g> Boundaries<'g> {
+    fn new(g: &'g Graph, b: i32, t: i32) -> Self {
+        // EOS doubles as the first input for a new document. In chat the EOS
+        // marks a turn within the same conversation and must preserve context.
+        let eos = g.input().op(c"boundary", &[]);
+        let segments = eos.op(c"cumsum", &[1]);
+        let padded = g.zeros(&[b, 3]).cat(segments, 1);
+        let taps = std::array::from_fn(|i| {
+            segments
+                .pair(c"eq", padded.slice(1, i as i32, t), &[])
+                .view(&[b, t, 1])
+        });
+        let chunk = eos.view(&[b, 1, t / CHUNK, CHUNK, 1]).op(c"cumsum", &[-2]);
+        Self {
+            segments,
+            taps,
+            carry: chunk.pair(c"eq", g.constant(0.), &[]),
+            local: chunk.pair(c"eq", chunk.t(), &[]),
+        }
+    }
 }
 pub struct Model<'g> {
     g: &'g Graph,
@@ -23,13 +59,15 @@ pub struct Model<'g> {
     d: i32,
     f: i32,
     h: i32,
+    docs: Option<Boundaries<'g>>,
+    hybrid: bool,
 }
 impl<'g> Model<'g> {
     pub fn new(g: &'g Graph, size: Size, b: i32, t: i32) -> Self {
         assert!(b > 0 && t > 0 && t <= CONTEXT && t % CHUNK == 0);
         let (d, f) = match size {
             Size::Small => (128, 96),
-            Size::Full => (512, 544),
+            Size::Full | Size::Isolated | Size::Hybrid => (512, 544),
         };
         Self {
             g,
@@ -38,6 +76,8 @@ impl<'g> Model<'g> {
             d,
             f,
             h: d / HEADS,
+            docs: size.isolated().then(|| Boundaries::new(g, b, t)),
+            hybrid: matches!(size, Size::Hybrid),
         }
     }
     fn w(&self, name: &str, shape: &[i32]) -> T<'g> {
@@ -72,7 +112,12 @@ impl<'g> Model<'g> {
         let kernel = self.w(&format!("{p}.conv"), &[3 * d, 1, 4]);
         let padded = self.g.zeros(&[b, 3, 3 * d]).cat(a, 1);
         let qkv = (0..4)
-            .map(|j| padded.slice(1, j, t) * kernel.chunk(j, 1).view(&[3 * d]))
+            .map(|j| {
+                let tap = padded.slice(1, j, t) * kernel.chunk(j, 1).view(&[3 * d]);
+                self.docs
+                    .as_ref()
+                    .map_or(tap, |docs| tap * docs.taps[j as usize])
+            })
             .reduce(|a, b| a + b)
             .unwrap()
             .silu();
@@ -90,6 +135,7 @@ impl<'g> Model<'g> {
             .op(c"cumsum", &[-2]);
         let beta = rate(1).sigmoid();
         let decay = (g - g.t()).op(c"tril", &[0]).exp().op(c"tril", &[0]);
+        let decay = self.docs.as_ref().map_or(decay, |docs| decay * docs.local);
         let mut power = (beta * k.mm(k.t()) * decay).op(c"tril", &[-1]).scale(-1.);
         // Solve all triangular systems in parallel. Only the cross-chunk state is serial.
         let mut inv = self.g.eye(c) + power;
@@ -99,7 +145,10 @@ impl<'g> Model<'g> {
             inv = inv + power.mm(inv);
             span *= 2;
         }
-        let step = g.exp();
+        let step = self
+            .docs
+            .as_ref()
+            .map_or_else(|| g.exp(), |docs| g.exp() * docs.carry);
         let write = inv * beta.t();
         let read = q.mm(k.t()) * decay;
         let mut state = self.g.zeros(&[b, HEADS, 1, h, h]);
@@ -127,7 +176,7 @@ impl<'g> Model<'g> {
             .view(&[b, t, d]);
         (y * lin("gate", d).silu()).linear(self.w(&format!("{p}.out"), &[d, d]))
     }
-    fn attention(&self, x: T<'g>, p: &str) -> T<'g> {
+    fn attention(&self, x: T<'g>, p: &str, global: bool) -> T<'g> {
         let (b, t, d, h) = (self.b, self.t, self.d, self.h);
         let lin = |name: &str, out| x.linear(self.w(&format!("{p}.{name}"), &[out, d]));
         let index = lin("index", 3 * h);
@@ -143,20 +192,41 @@ impl<'g> Model<'g> {
         let row = pos.view(&[t, 1]);
         let complete = row.ge(self.g.range(t / 4).op(c"block_end", &[]));
         let neg = self.g.constant(f32::NEG_INFINITY);
-        let scores = complete.select(score(0) + score(1), neg);
-        // Ranking the stable permutation gives the inverse permutation, hence the block rank.
-        let rank = scores.scale(-1.).order().order();
-        let bias = self
-            .g
-            .constant(31.)
-            .ge(rank)
-            .select(scores, neg)
-            .op(c"repeat", &[4, -1]);
+        let zero = self.g.constant(0.);
+        let mut scores = complete.select(score(0) + score(1), neg);
+        let same_start = self.docs.as_ref().map(|docs| {
+            let starts = docs
+                .segments
+                .view(&[b, t / 4, 4])
+                .slice(2, 0, 1)
+                .view(&[b, 1, t / 4]);
+            docs.segments.view(&[b, t, 1]).pair(c"same", starts, &[])
+        });
+        if let Some(same) = same_start {
+            scores = same.select(scores, neg);
+        }
+        // In the final hybrid block the learned scores remain biases, but no
+        // document-local completed block is discarded by the top-32 cutoff.
+        let mut bias = if global {
+            scores
+        } else {
+            let rank = scores.scale(-1.).order().order();
+            self.g.constant(31.).ge(rank).select(scores, neg)
+        };
+        // A pooled block straddling EOS must never carry an earlier document
+        // into this one. Its own in-document tokens remain visible without bias.
+        if let Some(same) = same_start {
+            bias = same.select(bias, zero);
+        }
         let tail = pos.op(c"block", &[]).ge(row.op(c"done", &[]));
-        let mask = row
+        let mut mask = row
             .ge(pos)
-            .select(tail.select(self.g.constant(0.), bias), neg)
-            .view(&[b, 1, t, t]);
+            .select(tail.select(zero, bias.op(c"repeat", &[4, -1])), neg);
+        if let Some(doc) = &self.docs {
+            let seg = doc.segments.view(&[b, t, 1]);
+            mask = seg.pair(c"same", seg.t(), &[]).select(mask, neg);
+        }
+        let mask = mask.view(&[b, 1, t, t]);
         let q = lin("q", d)
             .view(&[b, t, HEADS, h])
             .swap(1, 2)
@@ -221,7 +291,7 @@ impl<'g> Model<'g> {
                 let x = self.read(s, &format!("{prefix}.read1"));
                 let mix = format!("{prefix}.mix");
                 let y = if i % 4 == 3 {
-                    self.attention(x, &mix)
+                    self.attention(x, &mix, self.hybrid && i == LAYERS - 1)
                 } else {
                     self.delta(x, &mix)
                 };
@@ -249,7 +319,12 @@ mod tests {
     use std::collections::HashSet;
     #[test]
     fn shared_parameters_and_decode_layout() {
-        for (size, total) in [(Size::Small, 9_992_608), (Size::Full, 100_279_936)] {
+        for (size, total) in [
+            (Size::Small, 9_992_608),
+            (Size::Full, 100_279_936),
+            (Size::Isolated, 100_279_936),
+            (Size::Hybrid, 100_279_936),
+        ] {
             let a = Graph::default();
             Model::new(&a, size, 8, 512).build(false);
             let b = Graph::default();

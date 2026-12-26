@@ -17,6 +17,10 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     Count,
+    Compare {
+        #[arg(long)]
+        checkpoint: PathBuf,
+    },
     Tune(instruct::Tune),
     Score(instruct::Score),
     Infer(infer::Options),
@@ -31,6 +35,7 @@ enum Command {
 fn main() -> anyhow::Result<()> {
     std::env::set_var("MLX_ENABLE_TF32", "0");
     match Cli::parse().cmd {
+        Command::Compare { checkpoint } => parity::compare(&checkpoint),
         Command::Count => {
             for size in [Size::Small, Size::Full] {
                 let g = graph::Graph::default();

@@ -30,6 +30,31 @@ done
 
 On the reference fixtures the maximum absolute logit differences were 0.00000096 for small and 0.00000567 for full. TF32 is disabled to avoid changing close router decisions. Training from random initialization is statistically comparable across the two backends. The random initializers, shuffle order, reduction order and kernels differ.
 
+## Run the 100M base and instruct pipeline
+
+After the [English datasets](../experiments/london-1800-1875/looped_moe/ENGLISH_DATA.md) have been built and audited, the macOS launcher starts one isolated 100M model under your logged-in user. Keep the Mac powered and logged in. Pretraining, instruction tuning with natural-text replay and paired evaluation run sequentially. See the [architecture review and controlled comparison](EXPERIMENT.md).
+
+```bash
+bash rust-mlx/launch.sh isolated
+run=outputs/mlx-100m-isolated
+tail -f "$run/training.log"
+```
+
+The log includes the current stage, loss, gradient norm, elapsed-rate estimate, throughput and peak memory. Stage markers are in `status.txt`. Re-run the launcher after an interruption to resume the matching checkpoint. It refuses a concurrent duplicate. When complete, the run directory contains `latest.safetensors`, `chat.safetensors`, `base.json`, `chat.json` and a `complete` marker. Checkpoints include optimizer moments. Keep these training artifacts outside Git. The experimental pipeline has no upload step.
+
+For a manual run instead, execute these commands in order. For interrupted training, add `--resume` to the corresponding stage. For an early checkpoint test, use the base checkpoint with `infer` and omit `--chat`.
+
+```bash
+bin=rust-mlx/target/release/looped-mlx
+run=outputs/mlx-100m-isolated
+"$bin" train --size isolated --run "$run"
+"$bin" tune --size isolated --run "$run" --base "$run/latest.safetensors" --replay
+"$bin" score --size isolated --checkpoint "$run/latest.safetensors"
+"$bin" score --size isolated --checkpoint "$run/chat.safetensors"
+"$bin" infer --size isolated --checkpoint "$run/chat.safetensors" --chat \
+  --prompt "What makes a river flow?" --tokens 40
+```
+
 ## Original training recipe
 
 After preparing both English splits, use the following commands for a bounded run and resume. The checkpoint stores FP32 weights, both moments, global step and the full recipe including data checksums. Reuse the same batch size when resuming. A lock excludes simultaneous writers. Keep about 3 GB free per full run for atomic checkpoint replacement.

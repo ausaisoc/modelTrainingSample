@@ -3,9 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
-  small) name=mlx-10m ;;
+  isolated) name=mlx-100m-isolated ;;
   full) name=mlx-100m ;;
-  *) echo "Usage: bash rust-mlx/launch.sh small|full" >&2; exit 2 ;;
+  *) echo "Usage: bash rust-mlx/launch.sh isolated|full" >&2; exit 2 ;;
 esac
 run="$PWD/outputs/$name"
 label="au.aisoc.modelTrainingSample.$name"
@@ -23,8 +23,13 @@ plutil -insert WorkingDirectory -string "$PWD" "$plist"
 plutil -insert StandardOutPath -string "$run/training.log" "$plist"
 plutil -insert StandardErrorPath -string "$run/training.log" "$plist"
 plutil -insert ProgramArguments -array "$plist"
-args=(/usr/bin/caffeinate -i "$run/bin/looped-mlx" train --size "$1" --run "$run")
-if [[ -f "$run/latest.safetensors" ]]; then args+=(--resume); fi
+if [[ "$1" = isolated ]]; then
+  cp rust-mlx/pipeline.sh "$run/bin/"
+  args=(/usr/bin/caffeinate -i /bin/bash "$run/bin/pipeline.sh" "$run")
+else
+  args=(/usr/bin/caffeinate -i "$run/bin/looped-mlx" train --size "$1" --run "$run")
+  if [[ -f "$run/latest.safetensors" ]]; then args+=(--resume); fi
+fi
 for i in "${!args[@]}"; do
   plutil -insert "ProgramArguments.$i" -string "${args[$i]}" "$plist"
 done
