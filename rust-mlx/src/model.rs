@@ -11,7 +11,9 @@ const LAYERS: i32 = 8;
 const PASSES: i32 = 2;
 const STD: f32 = 0.02;
 
-#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+#[derive(
+    Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize, clap::ValueEnum,
+)]
 pub enum Size {
     Small,
     Full,

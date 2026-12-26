@@ -15,12 +15,17 @@ use std::{
 };
 use tokenizers::{models::bpe::BPE, pre_tokenizers::byte_level::ByteLevel, Tokenizer};
 
+pub const DEFAULT_TOKENIZER: &str = "experiments/london-1800-1875/v0.5/v0.5/tokenizer_london";
+
 #[derive(clap::Args)]
 pub struct Options {
-    #[arg(long, value_enum)]
-    size: Size,
-    #[arg(long)]
-    checkpoint: PathBuf,
+    #[arg(long, value_enum, requires = "checkpoint")]
+    size: Option<Size>,
+    #[arg(long, requires = "size", required_unless_present = "bundle")]
+    checkpoint: Option<PathBuf>,
+    /// Directory created by export. Reads the stage and preset from config.json.
+    #[arg(long, conflicts_with_all=["checkpoint","size","chat","tokenizer"])]
+    bundle: Option<PathBuf>,
     /// If omitted, keep the model loaded and read one independent prompt per line.
     #[arg(long)]
     prompt: Option<String>,
@@ -37,11 +42,8 @@ pub struct Options {
     /// Match the Reader / Tutor convention used for instruction tuning.
     #[arg(long)]
     chat: bool,
-    #[arg(
-        long,
-        default_value = "experiments/london-1800-1875/v0.5/v0.5/tokenizer_london"
-    )]
-    tokenizer: PathBuf,
+    #[arg(long)]
+    tokenizer: Option<PathBuf>,
 }
 
 pub fn tokenizer(path: &Path) -> Result<Tokenizer> {
@@ -162,7 +164,7 @@ fn generate(
     );
     Ok(())
 }
-pub fn run(o: Options) -> Result<()> {
+pub fn run(mut o: Options) -> Result<()> {
     ensure!(
         o.tokens > 0
             && o.tokens < CONTEXT as usize
@@ -172,7 +174,21 @@ pub fn run(o: Options) -> Result<()> {
             && o.top_p > 0.
             && o.top_p <= 1.
     );
-    let tok = tokenizer(&o.tokenizer)?;
+    let (size, checkpoint, tok) = if let Some(dir) = &o.bundle {
+        let (config, path) = crate::bundle::load(dir)?;
+        o.chat = config.chat;
+        (config.size, path, tokenizer(&dir.join("tokenizer"))?)
+    } else {
+        (
+            o.size.context("missing size")?,
+            o.checkpoint.take().context("missing checkpoint")?,
+            tokenizer(
+                o.tokenizer
+                    .as_deref()
+                    .unwrap_or_else(|| Path::new(DEFAULT_TOKENIZER)),
+            )?,
+        )
+    };
     let mut rng = StdRng::seed_from_u64(o.seed);
     let t = if let Some(s) = &o.prompt {
         let n = encode(&tok, s, o.chat)?.len();
@@ -185,12 +201,12 @@ pub fn run(o: Options) -> Result<()> {
         CONTEXT
     };
     let model = Engine::new(
-        o.size,
+        size,
         1,
         t,
         o.seed,
         true,
-        o.checkpoint.to_str().context("invalid checkpoint path")?,
+        checkpoint.to_str().context("invalid checkpoint path")?,
         "",
     )?;
     if let Some(text) = &o.prompt {

@@ -383,6 +383,7 @@ dependencies = [
  "cc",
  "clap",
  "rand",
+ "serde",
  "serde_json",
  "sha2",
  "tokenizers",

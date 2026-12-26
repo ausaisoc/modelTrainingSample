@@ -18,10 +18,12 @@ extern "C" {
         path: *const c_char,
         recipe: *const c_char,
         step: *mut i32,
+        decode: bool,
     ) -> Error;
     fn parameter(s: Handle, name: *const c_char, shape: *const i32, init: f32) -> Error;
     fn ready(s: Handle) -> Error;
     fn close_model(s: Handle);
+    fn save_weights(s: Handle, path: *const c_char, config: *const c_char) -> Error;
     fn save_state(s: Handle, path: *const c_char, recipe: *const c_char) -> Error;
     fn execute(
         s: Handle,
@@ -84,6 +86,7 @@ impl Engine {
                 file.as_ptr(),
                 recipe.as_ptr(),
                 &mut step,
+                decode,
             ))?;
         }
         let engine = Self {
@@ -108,7 +111,12 @@ impl Engine {
         }
         Ok(engine)
     }
+    pub fn save_weights(&self, path: &str, config: &str) -> Result<()> {
+        let (p, c) = (CString::new(path)?, CString::new(config)?);
+        unsafe { check(save_weights(self.handle, p.as_ptr(), c.as_ptr())) }
+    }
     pub fn save(&self, path: &str, recipe: &str) -> Result<()> {
+        ensure!(!self.decode, "cannot resume from an inference engine");
         let (p, r) = (CString::new(path)?, CString::new(recipe)?);
         unsafe { check(save_state(self.handle, p.as_ptr(), r.as_ptr())) }
     }
@@ -141,6 +149,7 @@ impl Engine {
         Ok(metrics)
     }
     pub fn update(&mut self, lr: f32) -> Result<[f32; 2]> {
+        ensure!(!self.decode, "cannot update an inference engine");
         let mut stats = [0.; 2];
         unsafe {
             check(update(

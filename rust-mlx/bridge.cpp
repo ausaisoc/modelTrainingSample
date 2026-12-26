@@ -18,6 +18,7 @@ struct State {
   std::vector<std::string> names;
   SafetensorsLoad loaded;
   int step = 0;
+  bool decode = false;
 };
 
 static thread_local std::string failure;
@@ -140,7 +141,7 @@ static array op(const Op &o, const Arrays &v, const Arrays &w,
 
 extern "C" {
 const char *open_model(State **ptr, uint64_t seed, const char *file,
-                       const char *expected, int *step) {
+                       const char *expected, int *step, bool decode) {
   TRY {
     if (!metal::is_available())
       throw std::runtime_error("MLX Metal GPU unavailable");
@@ -148,6 +149,7 @@ const char *open_model(State **ptr, uint64_t seed, const char *file,
     set_cache_limit(2ull << 30);
     random::seed(seed);
     auto s = std::make_unique<State>();
+    s->decode = decode;
     if (*file) {
       s->loaded = load_safetensors(file);
       if (s->loaded.first.empty())
@@ -182,6 +184,8 @@ const char *parameter(State *s, const char *name, const int32_t *axes,
                              : random::normal(shape, 0.f, stdev);
     s->names.emplace_back(name);
     s->w.push_back(w);
+    if (s->decode)
+      return nullptr;
     s->m.push_back(s->step ? get(std::string("adam_m.") + name)
                            : zeros_like(w));
     s->v.push_back(s->step ? get(std::string("adam_v.") + name)
@@ -193,6 +197,16 @@ const char *ready(State *s) {
   TRY {
     s->loaded = {};
     eval(s->w);
+  }
+  END;
+}
+const char *save_weights(State *s, const char *path, const char *config) {
+  TRY {
+    SafetensorsLoad out;
+    for (size_t i = 0; i < s->w.size(); ++i)
+      out.first.emplace(s->names[i], s->w[i]);
+    out.second = {{"config", config}};
+    save_safetensors(path, std::move(out.first), out.second);
   }
   END;
 }

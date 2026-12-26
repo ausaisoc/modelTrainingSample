@@ -1,3 +1,4 @@
+mod bundle;
 mod engine;
 mod graph;
 mod infer;
@@ -23,7 +24,10 @@ enum Command {
     },
     Tune(instruct::Tune),
     Score(instruct::Score),
+    /// Generate from a raw checkpoint or a portable bundle.
     Infer(infer::Options),
+    /// Package base or chat weights with the tokenizer and verify the output.
+    Export(bundle::Export),
     Train(train::Options),
     Verify {
         #[arg(long, value_enum)]
@@ -44,10 +48,47 @@ fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
+        Command::Export(o) => bundle::export(o),
         Command::Infer(o) => infer::run(o),
         Command::Tune(o) => instruct::tune(o),
         Command::Score(o) => instruct::score(o),
         Command::Train(o) => train::run(o),
         Command::Verify { size, reference } => parity::check(size, &reference),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inference_requires_one_unambiguous_source() {
+        let parse = |args: &[&str]| {
+            Cli::try_parse_from(
+                ["looped-mlx", "infer"]
+                    .into_iter()
+                    .chain(args.iter().copied()),
+            )
+            .is_ok()
+        };
+        assert!(parse(&["--bundle", "model"]));
+        assert!(parse(&[
+            "--checkpoint",
+            "latest.safetensors",
+            "--size",
+            "isolated"
+        ]));
+        assert!(!parse(&["--checkpoint", "latest.safetensors"]));
+        assert!(!parse(&["--size", "full"]));
+        assert!(!parse(&["--bundle", "model", "--chat"]));
+        assert!(!parse(&["--bundle", "model", "--tokenizer", "other"]));
+        assert!(!parse(&[
+            "--bundle",
+            "model",
+            "--checkpoint",
+            "latest.safetensors",
+            "--size",
+            "full"
+        ]));
     }
 }

@@ -123,7 +123,7 @@ fn chats(split: &str, limit: Option<usize>) -> Result<(Vec<Example>, Value)> {
     }
     Ok((rows, meta))
 }
-fn digest(path: &Path) -> Result<String> {
+pub(crate) fn digest(path: &Path) -> Result<String> {
     let mut hash = Sha256::new();
     std::io::copy(&mut File::open(path)?, &mut hash)?;
     Ok(format!("{:x}", hash.finalize()))
