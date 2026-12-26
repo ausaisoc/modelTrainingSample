@@ -1,0 +1,13 @@
+# modelTrainingSample
+
+> Australian AI Society example of a 100M-parameter looped mixture-of-experts language model trained from scratch on English text and tuned for chat.
+
+## Documentation
+
+- [Project and CPU quick start](https://github.com/ausaisoc/modelTrainingSample)
+- [Training and model design](experiments/london-1800-1875/looped_moe/README.md)
+- [English data and evaluation](experiments/london-1800-1875/looped_moe/ENGLISH_DATA.md)
+- [Repository layout](docs/REPOSITORY_STRUCTURE.md)
+- [TimeCapsuleLLM by Hayk Grigorian](https://github.com/haykgrigo3/TimeCapsuleLLM) supplied historical experiments and the London tokenizer.
+
+The main experiment spans historical and modern English. Results from the historical starter apply only to that smaller run. Use the completed English benchmark for model claims.

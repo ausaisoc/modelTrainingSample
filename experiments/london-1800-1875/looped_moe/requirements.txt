@@ -1,0 +1,4 @@
+torch>=2.5
+numpy>=1.26
+tokenizers==0.22.1
+requests>=2.31
