@@ -7,6 +7,8 @@
 - [Project and CPU quick start](https://github.com/ausaisoc/modelTrainingSample)
 - [Training and model design](experiments/london-1800-1875/looped_moe/README.md)
 - [English data and evaluation](experiments/london-1800-1875/looped_moe/ENGLISH_DATA.md)
+- [Rust training and inference on Apple silicon](rust-mlx/README.md)
+- [Early 100M measurements](rust-mlx/EXPERIMENT.md)
 - [Repository layout](docs/REPOSITORY_STRUCTURE.md)
 - [TimeCapsuleLLM by Hayk Grigorian](https://github.com/haykgrigo3/TimeCapsuleLLM) supplied historical experiments and the London tokenizer.
 

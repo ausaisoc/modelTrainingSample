@@ -1,8 +1,8 @@
 # modelTrainingSample
 
-An Australian AI Society project for training a small English language model from scratch. Follow one model from text collection through pretraining, instruction tuning and evaluation. The full experiment uses **100,279,936 parameters**. A 3.57M-parameter preset lets you test the pipeline on a CPU.
+Train a small English language model from scratch with the Australian AI Society. Start with 16 books, then add Wikipedia and more books for the full run. The full experiment uses **100,279,936 parameters**. A 3.57M-parameter preset lets you test the pipeline on a CPU.
 
-For Apple silicon, see the [Rust and MLX training and inference guide](rust-mlx/README.md).
+On Apple silicon, follow the [Rust and MLX guide](rust-mlx/README.md) to train a model or run a checkpoint. The commands below use PyTorch.
 
 ## Where this project comes from
 
@@ -15,7 +15,7 @@ The Australian AI Society added the looped mixture-of-experts decoder, the expan
 Use Python 3.12 and [uv](https://docs.astral.sh/uv/). Run these commands from a fresh checkout.
 
 ```bash
-git clone https://github.com/ausaisoc/modelTrainingSample.git
+git clone --branch port/rust-mlx-metal https://github.com/ausaisoc/modelTrainingSample.git
 cd modelTrainingSample
 EXP=experiments/london-1800-1875/looped_moe
 uv venv --python 3.12
@@ -48,9 +48,9 @@ The supervisor resumes matching checkpoints. For interactive chat after tuning, 
 
 ## How the decoder works
 
-The same eight blocks process the hidden state twice. This gives 16 block applications while storing one set of eight blocks. Each block routes a token to two of eight experts and also runs a shared expert. Six blocks use gated delta updates and two use sparse attention. The model activates about 60.2 million parameters per token per pass.
+The same eight blocks process the hidden state twice. This gives 16 block applications while storing one set of eight blocks. Each block routes a token to two of eight experts and runs a shared expert. Six blocks use gated delta updates and two use sparse attention. The model activates about 60.2 million parameters per token per pass.
 
-The design draws on Sebastian Raschka’s [Qwen4 architecture notes](https://sebastianraschka.com/llm-architecture-gallery/models/qwen4-35b-a3b/) and [looped depth sharing](https://sebastianraschka.com/llm-architecture-gallery/looped-depth-sharing/). This independent text decoder uses its own checkpoint format. See the [architecture, checks and proposed 1.2B configuration](experiments/london-1800-1875/looped_moe/README.md).
+The design draws on Sebastian Raschka’s [Qwen4 architecture notes](https://sebastianraschka.com/llm-architecture-gallery/models/qwen4-35b-a3b/) and [looped depth sharing](https://sebastianraschka.com/llm-architecture-gallery/looped-depth-sharing/). This independent text decoder uses its own checkpoint format. The [training reference includes a proposed 1.2B configuration](experiments/london-1800-1875/looped_moe/README.md).
 
 ## Interpret the results
 

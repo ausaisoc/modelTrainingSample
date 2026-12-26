@@ -4,7 +4,7 @@ Train a text decoder from scratch with the existing London v0.5 byte-level BPE. 
 
 [TimeCapsuleLLM](https://github.com/haykgrigo3/TimeCapsuleLLM) by Hayk Grigorian supplied the historical experiments and tokenizer. The Australian AI Society added the looped decoder, English data pipeline and instruction tuning here.
 
-Use the [English data guide](ENGLISH_DATA.md) for the main experiment. This page covers the smaller London starter, architecture and a proposed 1.2B configuration. The default paths in the individual training scripts select the starter data.
+Use the [English data guide](ENGLISH_DATA.md) for the main experiment. The scripts on this page default to the London starter. The scaling notes describe a possible 1.2B model.
 
 ## Run the historical starter experiment
 
@@ -37,7 +37,7 @@ python "$EXP/train.py" --resume
 python "$EXP/sample.py" outputs/looped-100m/latest.pt --prompt "The streets of London" --tokens 80
 ```
 
-The first command pauses after ten updates of the full schedule. Skip `--stop-after 10` for an uninterrupted run. Use `--run outputs/another-name` for a separate experiment. Resume uses the same run path, corpus, tokenizer and training settings, including any explicit `--steps`. Each checkpoint replaces the previous one atomically after validation. Reserve about 2.5 GB of disk for the current and temporary 100M checkpoints.
+The first command pauses after ten updates of the full schedule. Skip `--stop-after 10` for an uninterrupted run. Use `--run outputs/another-name` for a separate experiment. To resume, point the trainer at the same run directory and data. Keep the tokenizer and all training settings, including any explicit `--steps`. Each checkpoint replaces the previous one atomically after validation. Reserve about 2.5 GB of disk for the current and temporary 100M checkpoints.
 
 - Defaults use FP32 AdamW, a peak learning rate of 0.0003, linear warmup, cosine decay, gradient clipping at 1.0 and router balancing weighted by 0.01.
 - Each update uses two sequences of 512 tokens accumulated four times, or 4,096 prediction targets. Lower `--batch` to 1 and raise `--accum` to 8 for less activation memory. Use `--length 128` for a cheaper test.
@@ -53,7 +53,7 @@ The 14 training books include Dickens, Thackeray, Collins, Austen, Charlotte and
 
 These are British novels from the target period, including settings outside London and transcriptions of later editions. The cleaner removes Gutenberg wrappers, front matter, common illustration labels and selected editorial material. Line wrapping and some editorial content may remain. This is a pilot corpus for checking training and overfitting. It is too small and narrow to establish historical fidelity or fully train a 100M language model.
 
-For your own selection put one UTF-8 text per file in `train/` and `val/` under a source directory. Split related editions together. Exact duplicate books are rejected. Preparation packs books with an EOS token between them into memory-mapped uint16 streams. Windows can cross book boundaries within a split.
+For your own selection, put one UTF-8 text per file in `train/` and `val/` under a source directory. Split related editions together. Exact duplicate books are rejected. Preparation packs books with an EOS token between them into memory-mapped uint16 streams. Windows can cross book boundaries within a split.
 
 ```bash
 python "$EXP/prepare.py" --source data/raw/my-books --output data/processed/my-books
@@ -100,7 +100,7 @@ with torch.device("meta"):
 PY
 ```
 
-Before scaling, expand and deduplicate the corpus, audit dates and geography and freeze a held-out set. Profile an intermediate width first. At 1.208B, FP32 parameters, gradients and two Adam moments alone require about 18 GiB before activations, logits, optimizer temporaries and allocator overhead. Budget about 13.5 GiB per full training checkpoint plus space for a temporary copy. Benchmark activation checkpointing and mixed precision with FP32 recurrent updates. For longer contexts, prioritize a sparse kernel, grouped expert dispatch and separate per-pass caches. Consider sharding optimizer state if memory is tight. Choose the learning rate and schedule with a short pilot on the expanded data.
+Set aside a validation sample before scaling. As you add texts, remove duplicates and check which places and periods they cover. Profile an intermediate width first. At 1.208B, FP32 parameters, gradients and two Adam moments alone require about 18 GiB before activations, logits, optimizer temporaries and allocator overhead. Budget about 13.5 GiB per full training checkpoint plus space for a temporary copy. Benchmark activation checkpointing and mixed precision with FP32 recurrent updates. For longer contexts, prioritize a sparse kernel, grouped expert dispatch and separate per-pass caches. Consider sharding optimizer state if memory is tight. Choose the learning rate and schedule with a short pilot on the expanded data.
 
 ## Instruction tuning and chat
 
@@ -129,7 +129,7 @@ python "$EXP/chat.py" --prompt "What is Pip’s full name in Great Expectations?
 python "$EXP/chat.py"
 ```
 
-The trainer runs two epochs of eight conversations per batch with a peak learning rate of 0.00002. Only assistant tokens and their end-of-turn markers contribute to loss. Padding, reader messages and role prefixes are masked. Each example must fit the 512-token context. The base checkpoint stays intact. Intermediate optimizer state is saved every 40 updates. A matching completed chat run is reused. In interactive chat use `/quit` to exit. Earlier turns drop out as context fills.
+The trainer runs two epochs of eight conversations per batch with a peak learning rate of 0.00002. Only assistant tokens and their end-of-turn markers contribute to loss. Padding, reader messages and role prefixes are masked. The 512-token limit covers the entire exchange. The base checkpoint stays intact. Intermediate optimizer state is saved every 40 updates. A matching completed chat run is reused. In interactive chat use `/quit` to exit. Earlier turns drop out as context fills.
 
 ### Historical overnight job
 

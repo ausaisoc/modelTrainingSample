@@ -1,6 +1,6 @@
 # The 100M English run
 
-The production recipe on this branch uses `--size isolated`. It retains the 100,279,936 parameters, two passes through eight blocks, 512-token context, learned sparse retrieval and shared plus routed experts. Use the same preset for training, scoring and generation.
+The 100M experiment uses `--size isolated`. It retains the 100,279,936 parameters, two passes through eight blocks, 512-token context, learned sparse retrieval and shared plus routed experts. When loading a raw checkpoint, use the preset you trained with.
 
 ## Decisions from the architecture review
 
@@ -21,6 +21,21 @@ Using the same step-500 base weights, change only the tokens preceding a boundar
 | Isolated plus final full attention in each pass | 0.00000787 | 5.602742 |
 
 These figures measure sensitivity to the boundary and an immediate change in loss with frozen weights. Both modified variants slightly increased loss here. We selected the isolated model for the reduction in cross-document dependence. The optional `hybrid` variant leaves all completed, same-document blocks visible to the final attention layer, retaining the learned bias. It showed no clear benefit in this test. An 8,192-token window requires new training and a change to the dense mask implementation to keep memory manageable.
+
+## Two runs after 500 updates
+
+We also trained each version from scratch for 500 updates with seed 42 and the same data order. Each model saw 2,048,000 prediction targets. The isolated run also excluded the tied embeddings from weight decay, so this comparison cannot tell us which change affected the loss.
+
+| Held-out measure | Original | Isolated |
+|---|---:|---:|
+| Cross-entropy | 5.600837 | 5.590271 |
+| Perplexity | 270.65 | 267.81 |
+| Gutenberg perplexity | 385.85 | 384.16 |
+| Simple English Wikipedia perplexity | 241.93 | 239.44 |
+| English Wikipedia perplexity | 357.52 | 352.80 |
+| Assistant perplexity on the first 256 validation chats | 416.37 | 415.92 |
+
+Overall perplexity fell by about 1%. Both models scored 4 out of 16 at every retrieval distance, the result expected by chance. Neither had seen instruction tuning. These early measurements tell us little about the quality of the final chat model.
 
 ## Instruction tuning and evaluation
 
