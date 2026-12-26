@@ -2,6 +2,8 @@
 
 An Australian AI Society project for training a small English language model from scratch. Follow one model from text collection through pretraining, instruction tuning and evaluation. The full experiment uses **100,279,936 parameters**. A 3.57M-parameter preset lets you test the pipeline on a CPU.
 
+For Apple silicon, see the [Rust and MLX training and inference guide](rust-mlx/README.md).
+
 ## Where this project comes from
 
 **Our predecessor is [TimeCapsuleLLM](https://github.com/haykgrigo3/TimeCapsuleLLM) by Hayk Grigorian.** Its historical London experiments, source lists and 50,000-token byte-level BPE tokenizer are preserved here. We credit Hayk Grigorian and Hamed Yaghoobian for the [historical dataset](docs/TimeCapsuleLLM.cff).

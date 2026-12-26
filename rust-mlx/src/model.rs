@@ -1,0 +1,278 @@
+//! The London LoopedLM, using FP32 and packed expert matrices. No token is dropped.
+use crate::graph::{Graph, T};
+
+pub const VOCAB: i32 = 50_000;
+pub const CONTEXT: i32 = 512;
+const HEADS: i32 = 8;
+const KV: i32 = 2;
+const EXPERTS: i32 = 8;
+const CHUNK: i32 = 32;
+const LAYERS: i32 = 8;
+const PASSES: i32 = 2;
+const STD: f32 = 0.02;
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub enum Size {
+    Small,
+    Full,
+}
+pub struct Model<'g> {
+    g: &'g Graph,
+    b: i32,
+    t: i32,
+    d: i32,
+    f: i32,
+    h: i32,
+}
+impl<'g> Model<'g> {
+    pub fn new(g: &'g Graph, size: Size, b: i32, t: i32) -> Self {
+        assert!(b > 0 && t > 0 && t <= CONTEXT && t % CHUNK == 0);
+        let (d, f) = match size {
+            Size::Small => (128, 96),
+            Size::Full => (512, 544),
+        };
+        Self {
+            g,
+            b,
+            t,
+            d,
+            f,
+            h: d / HEADS,
+        }
+    }
+    fn w(&self, name: &str, shape: &[i32]) -> T<'g> {
+        let s = if shape.len() == 1 {
+            0.
+        } else if name.ends_with("mix.out") || name.ends_with("shared.down") {
+            STD / ((2 * LAYERS * PASSES) as f32).sqrt()
+        } else {
+            STD
+        };
+        self.g.weight(format!("{name}.weight"), shape, s)
+    }
+    fn read(&self, x: T<'g>, p: &str) -> T<'g> {
+        let d = self.d;
+        let z = x.rms(self.w(&format!("{p}.norm"), &[d]));
+        let gates = z
+            .view(&[self.b, self.t, 4 * d])
+            .linear(self.w(&format!("{p}.gates.0"), &[d / 8, 4 * d]))
+            .linear(self.w(&format!("{p}.gates.1"), &[4 * d, d / 8]));
+        (z * gates.view(&[self.b, self.t, 4, d]).sigmoid()).mean(-2)
+    }
+    fn write(&self, s: T<'g>, y: T<'g>, p: &str) -> T<'g> {
+        let gates = y.linear(self.w(p, &[4, self.d])).sigmoid().scale(2.);
+        s + gates.view(&[self.b, self.t, 4, 1]) * y.view(&[self.b, self.t, 1, self.d])
+    }
+    fn delta(&self, x: T<'g>, p: &str) -> T<'g> {
+        let (b, t, d, h, c) = (self.b, self.t, self.d, self.h, CHUNK);
+        let n = t / c;
+        let lin = |name: &str, out| x.linear(self.w(&format!("{p}.{name}"), &[out, d]));
+        let a = lin("qkv", 3 * d);
+        // Explicit depthwise four-tap causal convolution. Preserve PyTorch weight layout.
+        let kernel = self.w(&format!("{p}.conv"), &[3 * d, 1, 4]);
+        let padded = self.g.zeros(&[b, 3, 3 * d]).cat(a, 1);
+        let qkv = (0..4)
+            .map(|j| padded.slice(1, j, t) * kernel.chunk(j, 1).view(&[3 * d]))
+            .reduce(|a, b| a + b)
+            .unwrap()
+            .silu();
+        let head = |i| {
+            qkv.chunk(i, d)
+                .view(&[b, t, HEADS, h])
+                .swap(1, 2)
+                .view(&[b, HEADS, n, c, h])
+        };
+        let (q, k, v) = (head(0).normalized(), head(1).normalized(), head(2));
+        let rates = lin("rates", 2 * HEADS).swap(1, 2);
+        let rate = |i| rates.slice(1, i * HEADS, HEADS).view(&[b, HEADS, n, c, 1]);
+        let g = (rate(0) - self.g.constant(3.))
+            .op(c"neg_softplus", &[])
+            .op(c"cumsum", &[-2]);
+        let beta = rate(1).sigmoid();
+        let decay = (g - g.t()).op(c"tril", &[0]).exp().op(c"tril", &[0]);
+        let mut power = (beta * k.mm(k.t()) * decay).op(c"tril", &[-1]).scale(-1.);
+        // Solve all triangular systems in parallel. Only the cross-chunk state is serial.
+        let mut inv = self.g.eye(c) + power;
+        let mut span = 2;
+        while span < c {
+            power = power.mm(power);
+            inv = inv + power.mm(inv);
+            span *= 2;
+        }
+        let step = g.exp();
+        let write = inv * beta.t();
+        let read = q.mm(k.t()) * decay;
+        let mut state = self.g.zeros(&[b, HEADS, 1, h, h]);
+        let mut result = None;
+        for i in 0..n {
+            let part = |a: T<'g>| a.slice(2, i, 1);
+            let k_i = part(k);
+            let e = part(step);
+            let delta = part(write).mm(part(v) - e * k_i.mm(state));
+            let y = e * part(q).mm(state) + part(read).mm(delta);
+            result = Some(match result {
+                Some(prev) => T::cat(prev, y, 2),
+                None => y,
+            });
+            if i + 1 < n {
+                state = e.slice(-2, c - 1, 1) * state
+                    + k_i.t().mm(part(decay).slice(-2, c - 1, 1).t() * delta);
+            }
+        }
+        let y = result
+            .unwrap()
+            .rms(self.w(&format!("{p}.norm"), &[h]))
+            .view(&[b, HEADS, t, h])
+            .swap(1, 2)
+            .view(&[b, t, d]);
+        (y * lin("gate", d).silu()).linear(self.w(&format!("{p}.out"), &[d, d]))
+    }
+    fn attention(&self, x: T<'g>, p: &str) -> T<'g> {
+        let (b, t, d, h) = (self.b, self.t, self.d, self.h);
+        let lin = |name: &str, out| x.linear(self.w(&format!("{p}.{name}"), &[out, d]));
+        let index = lin("index", 3 * h);
+        let keys = index
+            .chunk(2, h)
+            .view(&[b, t / 4, 4, h])
+            .mean(2)
+            .normalized()
+            .rope(4)
+            .t();
+        let score = |i| index.chunk(i, h).rope(1).mm(keys).op(c"relu", &[]);
+        let pos = self.g.range(t);
+        let row = pos.view(&[t, 1]);
+        let complete = row.ge(self.g.range(t / 4).op(c"block_end", &[]));
+        let neg = self.g.constant(f32::NEG_INFINITY);
+        let scores = complete.select(score(0) + score(1), neg);
+        // Ranking the stable permutation gives the inverse permutation, hence the block rank.
+        let rank = scores.scale(-1.).order().order();
+        let bias = self
+            .g
+            .constant(31.)
+            .ge(rank)
+            .select(scores, neg)
+            .op(c"repeat", &[4, -1]);
+        let tail = pos.op(c"block", &[]).ge(row.op(c"done", &[]));
+        let mask = row
+            .ge(pos)
+            .select(tail.select(self.g.constant(0.), bias), neg)
+            .view(&[b, 1, t, t]);
+        let q = lin("q", d)
+            .view(&[b, t, HEADS, h])
+            .swap(1, 2)
+            .rms(self.w(&format!("{p}.qnorm"), &[h]))
+            .rope(1);
+        let kv = lin("kv", 2 * KV * h);
+        let get = |i| kv.chunk(i, KV * h).view(&[b, t, KV, h]).swap(1, 2);
+        let k = get(0).rms(self.w(&format!("{p}.knorm"), &[h])).rope(1);
+        let rep = |a: T<'g>| a.op(c"repeat", &[HEADS / KV, 1]);
+        let y = (q.mm(rep(k).t()).scale(1. / (h as f32).sqrt()) + mask)
+            .softmax()
+            .mm(rep(get(1)));
+        (y.swap(1, 2).view(&[b, t, d]) * lin("gate", d).sigmoid())
+            .linear(self.w(&format!("{p}.out"), &[d, d]))
+    }
+    fn moe(&self, x: T<'g>, p: &str) -> (T<'g>, T<'g>) {
+        let (d, f, n) = (self.d, self.f, self.b * self.t);
+        let flat = x.view(&[n, d]);
+        let probs = flat
+            .linear(self.w(&format!("{p}.router"), &[EXPERTS, d]))
+            .softmax();
+        let ids = probs.scale(-1.).order().slice(-1, 0, 2);
+        let w = probs.pair(c"gather", ids, &[]);
+        let weights = w / w.sum(1).view(&[n, 1]);
+        let ids = ids.view(&[n * 2]);
+        let counts = ids
+            .view(&[2 * n, 1])
+            .pair(c"eq", self.g.range(EXPERTS), &[])
+            .mean(0);
+        let balance = (probs.mean(0) * counts).sum(0).scale(EXPERTS as f32);
+        let order = ids.order();
+        let sorted = ids.take(order);
+        let rows = flat.take(order.op(c"div2", &[])).view(&[2 * n, 1, d]);
+        let glu = |a: T<'g>| a.chunk(0, f).silu() * a.chunk(1, f);
+        let up = self.w(&format!("{p}.experts.up"), &[EXPERTS, 2 * f, d]);
+        let down = self.w(&format!("{p}.experts.down"), &[EXPERTS, d, f]);
+        let mix = glu(rows.routed(up, sorted))
+            .routed(down, sorted)
+            .take(order.order())
+            .view(&[n, 2, d]);
+        let routed = (mix * weights.view(&[n, 2, 1]))
+            .sum(1)
+            .view(&[self.b, self.t, d]);
+        let shared = glu(x.linear(self.w(&format!("{p}.shared.up"), &[2 * f, d])))
+            .linear(self.w(&format!("{p}.shared.down"), &[d, f]));
+        let gate = x
+            .linear(self.w(&format!("{p}.shared_gate"), &[1, d]))
+            .sigmoid();
+        (routed + gate * shared, balance)
+    }
+    pub fn build(&self, decode: bool) {
+        let d = self.d;
+        let emb = self.w("embed", &[VOCAB, d]);
+        let mut s = emb
+            .take(self.g.input())
+            .view(&[self.b, self.t, 1, d])
+            .op(c"repeat", &[4, 2]);
+        let mut aux = self.g.constant(0.);
+        for _ in 0..PASSES {
+            for i in 0..LAYERS {
+                let prefix = format!("layers.{i}");
+                let x = self.read(s, &format!("{prefix}.read1"));
+                let mix = format!("{prefix}.mix");
+                let y = if i % 4 == 3 {
+                    self.attention(x, &mix)
+                } else {
+                    self.delta(x, &mix)
+                };
+                s = self.write(s, y, &format!("{prefix}.write1"));
+                let (y, loss) = self.moe(
+                    self.read(s, &format!("{prefix}.read2")),
+                    &format!("{prefix}.moe"),
+                );
+                aux = aux + loss;
+                s = self.write(s, y, &format!("{prefix}.write2"));
+            }
+        }
+        let mut x = self.read(s, "read").rms(self.w("norm", &[d]));
+        if decode {
+            x = x.op(c"last", &[]);
+        }
+        let logits = x.linear(emb);
+        logits.pair(c"output", aux.scale(1. / (LAYERS * PASSES) as f32), &[]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+    #[test]
+    fn shared_parameters_and_decode_layout() {
+        for (size, total) in [(Size::Small, 9_992_608), (Size::Full, 100_279_936)] {
+            let a = Graph::default();
+            Model::new(&a, size, 8, 512).build(false);
+            let b = Graph::default();
+            Model::new(&b, size, 1, 32).build(true);
+            assert_eq!(a.count(), total);
+            let params = a.weights.borrow();
+            assert_eq!(*params, *b.weights.borrow());
+            let names: HashSet<_> = params.iter().map(|(s, _, _)| s).collect();
+            assert_eq!(names.len(), params.len());
+            assert_eq!(
+                names
+                    .iter()
+                    .filter(|s| s.ends_with("moe.router.weight"))
+                    .count(),
+                8
+            );
+            assert_eq!(
+                names
+                    .iter()
+                    .filter(|s| s.ends_with("mix.index.weight"))
+                    .count(),
+                2
+            );
+        }
+    }
+}
