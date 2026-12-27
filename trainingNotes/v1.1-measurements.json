@@ -1,0 +1,103 @@
+{
+  "snapshot_epoch": 1798410339,
+  "snapshot_sha256": "6af02ec4fb63c586b20009fb61321fe5db0b4f9ae8fbe34459fe37e8376a587a",
+  "parameters": 99980928,
+  "vocabulary": 16384,
+  "counts": {
+    "train": {
+      "prose_tokens": 333797640,
+      "prose_sha256": "2188d1d8cd5e2acc83c043e1cf48712a471c9575aab8cf129c007835c85f7e3c",
+      "fact_tokens": 62232,
+      "conversations": 199434,
+      "assistant_targets": 44283601,
+      "chat_sha256": "2b3261368ae80c45d798b9725eae3c782d05e30234c0f5ca40b4c074eb120150",
+      "fact_conversations": 1464,
+      "distinct_fact_documents": 155,
+      "distinct_fact_pairs": 488
+    },
+    "val": {
+      "prose_tokens": 3830319,
+      "prose_sha256": "ed0de4bfa1360980cd02644a4720b82773903161270f5323f5d8f93fc2d7cbb8",
+      "fact_tokens": 957,
+      "conversations": 10677,
+      "assistant_targets": 2327782,
+      "chat_sha256": "8a2cc21add162b49e1f28b558b0b22b853c9dfe468d0b9e2aca1473eeb541aa3",
+      "fact_conversations": 39,
+      "distinct_fact_documents": 19,
+      "distinct_fact_pairs": 39
+    }
+  },
+  "ngrams": {
+    "banks": 8,
+    "base": {
+      "bank_hits_sha256": "2e13218cdfecbaa629ee9937815e80432e6ddf89cd3ad8b05e051dd0bb45d9f0",
+      "observations": [
+        332409466,
+        332409466,
+        332409466,
+        332409466,
+        331391714,
+        331391714,
+        331391714,
+        331391714
+      ],
+      "order_2": {
+        "occurrences": 332409466,
+        "sha256": "0afd28b2e6dc4b64733ee2bc1c805890ddeb9c3f671913bfef87ed172554e669",
+        "unique": 13786426
+      },
+      "order_3": {
+        "occurrences": 331391714,
+        "sha256": "60c4f18ea43adba178e2d70868db71a05a75d736beae3949b98c8e5bb6246c1b",
+        "unique": 90939905
+      },
+      "rows_used": [
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536
+      ]
+    },
+    "base_steps": 81494,
+    "chat": {
+      "bank_hits_sha256": "e4d5a15aabbb3b34c9bbaa603015cea29dae2e8ddc455ecf3bcea78010c956e8",
+      "observations": [
+        61025524,
+        61025524,
+        61025524,
+        61025524,
+        60803838,
+        60803838,
+        60803838,
+        60803838
+      ],
+      "order_2": {
+        "occurrences": 61025524,
+        "sha256": "8d9067468fb9f5d448c5fcae3ef305658ff6f7c1717f43e2fcbc88a2b0c6bd5f",
+        "unique": 2447795
+      },
+      "order_3": {
+        "occurrences": 60803838,
+        "sha256": "55b3a8f705275cb7667a730c93f0305a85cbf9504f02c7cc29adea33a726d9e3",
+        "unique": 12470741
+      },
+      "rows_used": [
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536,
+        65536
+      ]
+    },
+    "rows_per_bank": 65536,
+    "tokenizer": "bebc90556181be739fe0140eb3389a1c3b0003d4279ab12b7630e2685d3cbb82",
+    "width": 32
+  }
+}
