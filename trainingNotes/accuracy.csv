@@ -1,0 +1,17 @@
+model,task,split,questions,correct_raw,correct_length_normalised
+EscarpmentLLM-100M-base,arc_easy,test,2376,793,773
+EscarpmentLLM-100M-base,arc_challenge,test,1172,214,264
+EscarpmentLLM-100M-base,piqa,validation,1838,1011,966
+EscarpmentLLM-100M-base,hellaswag,validation,10042,2643,2668
+EscarpmentLLM-100M-chat,arc_easy,test,2376,798,754
+EscarpmentLLM-100M-chat,arc_challenge,test,1172,217,262
+EscarpmentLLM-100M-chat,piqa,validation,1838,1012,971
+EscarpmentLLM-100M-chat,hellaswag,validation,10042,2646,2689
+SmolLM-135M,arc_easy,test,2376,1464,1342
+SmolLM-135M,arc_challenge,test,1172,305,336
+SmolLM-135M,piqa,validation,1838,1261,1252
+SmolLM-135M,hellaswag,validation,10042,3533,4278
+SmolLM2-135M,arc_easy,test,2376,1531,1392
+SmolLM2-135M,arc_challenge,test,1172,329,347
+SmolLM2-135M,piqa,validation,1838,1258,1259
+SmolLM2-135M,hellaswag,validation,10042,3567,4330

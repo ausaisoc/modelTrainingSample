@@ -21,6 +21,8 @@ Instruction tuning changed V1's accuracy by less than 0.3 percentage points on e
 
 Both 135M models scored higher on all four tasks. The models differ in training data, training budget and tokenisation. We did not test for overlap between pretraining material and the benchmark questions.
 
+Read the [training notes](trainingNotes/) for the learning curve, recovery timeline and evaluation counts. The [public model page](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M) includes the checkpoints, inference scripts and GGUF files.
+
 ## Where this project comes from
 
 **Our predecessor is [TimeCapsuleLLM](https://github.com/haykgrigo3/TimeCapsuleLLM) by Hayk Grigorian.** We use its historical source lists and [50,000-token London tokenizer](data/tokenizers/london/). We credit Hayk Grigorian and Hamed Yaghoobian for the [historical dataset](docs/TimeCapsuleLLM.cff).
