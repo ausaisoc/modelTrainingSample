@@ -5,6 +5,8 @@ mod graph;
 mod infer;
 mod instruct;
 mod model;
+#[cfg(feature = "v11")]
+mod ngrams;
 mod parity;
 mod train;
 use clap::{Parser, Subcommand};
@@ -19,6 +21,8 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     Count,
+    #[cfg(feature = "v11")]
+    PrepareV11,
     /// Read [prefix length, token IDs] rows from stdin and return the answer losses.
     ScoreOptions {
         #[arg(long)]
@@ -47,6 +51,8 @@ fn main() -> anyhow::Result<()> {
     match Cli::parse().cmd {
         Command::Compare { checkpoint } => parity::compare(&checkpoint),
         Command::ScoreOptions { weights } => choices::run(&weights),
+        #[cfg(feature = "v11")]
+        Command::PrepareV11 => ngrams::prepare(),
         Command::Count => {
             for size in [Size::Small, Size::Full] {
                 let g = graph::Graph::default();

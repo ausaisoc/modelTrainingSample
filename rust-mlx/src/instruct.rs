@@ -1,7 +1,7 @@
 //! Reader/Tutor supervision and comparable held-out scoring for both model sizes.
 use crate::{
     engine::Engine,
-    infer::{encode, tokenizer, DEFAULT_TOKENIZER},
+    infer::{encode, tokenizer, DEFAULT_TOKENIZER, READER, TUTOR},
     model::{Size, CONTEXT},
     train,
 };
@@ -44,6 +44,7 @@ pub struct Score {
     limit: Option<usize>,
 }
 struct Example {
+    fact: bool,
     ids: Vec<i32>,
     labels: Vec<i32>,
     targets: usize,
@@ -56,14 +57,23 @@ fn example(tok: &Tokenizer, r: &Value) -> Result<Example> {
     for (i, m) in messages.iter().enumerate() {
         let answer = i % 2 == 1;
         ensure!(m["role"] == if answer { "assistant" } else { "user" });
-        let role = if answer { "Tutor: " } else { "Reader: " };
+        let role = if answer { TUTOR } else { READER };
         ids.extend(encode(tok, role, false)?.into_iter().map(|n| n as i32));
         labels.resize(ids.len(), -100);
         let content = m["content"].as_str().context("missing content")?;
+        if cfg!(feature = "v11") {
+            ensure!(
+                !content.is_empty()
+                    && content
+                        .bytes()
+                        .all(|c| (32..=126).contains(&c) && !c.is_ascii_uppercase()),
+                "noncanonical chat body"
+            );
+        }
         let mut part = encode(tok, content, false)?;
         if answer {
             part.push(2);
-        } else {
+        } else if !cfg!(feature = "v11") {
             part.extend(encode(tok, "\n", false)?);
         }
         for n in part {
@@ -78,6 +88,7 @@ fn example(tok: &Tokenizer, r: &Value) -> Result<Example> {
         r["id"]
     );
     Ok(Example {
+        fact: cfg!(feature = "v11") && r["source"] == "facts",
         ids,
         labels,
         targets,
@@ -97,11 +108,11 @@ fn batch(rows: &[&Example]) -> (Vec<i32>, Vec<i32>, usize) {
 }
 fn metadata(path: &Path) -> Result<Value> {
     let meta: Value = serde_json::from_slice(&fs::read(path.join("metadata.json"))?)?;
-    ensure!(meta["tokenizer"] == train::TOKENIZER);
+    train::verify_metadata(&meta)?;
     Ok(meta)
 }
 fn chats(split: &str, limit: Option<usize>) -> Result<(Vec<Example>, Value)> {
-    let root = Path::new("data/processed/instruct_expanded");
+    let root = Path::new(train::CHAT_ROOT);
     let meta = metadata(root)?;
     let tok = tokenizer(Path::new(DEFAULT_TOKENIZER))?;
     let path = root.join(format!("{split}.jsonl"));
@@ -121,14 +132,42 @@ fn chats(split: &str, limit: Option<usize>) -> Result<(Vec<Example>, Value)> {
     }
     Ok((rows, meta))
 }
+#[cfg(feature = "v11")]
+pub fn validate_chat(split: &str) -> Result<Vec<u16>> {
+    let (rows, meta) = chats(split, None)?;
+    let p = Path::new(train::CHAT_ROOT).join(format!("{split}.bin"));
+    ensure!(digest(&p)? == meta[split]["inputs_sha256"]);
+    let raw = fs::read(p)?;
+    let mut seen = Vec::with_capacity(raw.len() / 2);
+    for row in rows {
+        seen.extend(row.ids[..row.ids.len() - 1].iter().map(|&v| v as u16));
+        seen.push(1);
+    }
+    ensure!(
+        raw.len() == seen.len() * 2
+            && raw
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .zip(&seen)
+                .all(|(a, &b)| u16::from_le_bytes(*a) == b),
+        "chat encoders disagree"
+    );
+    Ok(seen)
+}
+
 pub(crate) fn digest(path: &Path) -> Result<String> {
     let mut hash = Sha256::new();
     std::io::copy(&mut File::open(path)?, &mut hash)?;
     Ok(format!("{:x}", hash.finalize()))
 }
 pub fn score(o: Score) -> Result<()> {
-    let root = Path::new("data/processed/english_expanded");
+    let root = Path::new(crate::train::TEXT_ROOT);
     let meta = metadata(root)?;
+    if cfg!(feature = "v11") {
+        let c = crate::bundle::checkpoint_config(&o.checkpoint)?;
+        ensure!(c.size == o.size && meta["tokenizer"] == c.tokenizer_sha256);
+    }
     let val = train::read(root, "val", &meta)?;
     let mut engine = Engine::new(
         o.size,
@@ -142,11 +181,21 @@ pub fn score(o: Score) -> Result<()> {
     let text_ce = train::evaluate(&mut engine, &val, B)?;
     let mut by_source = json!({});
     let mut offset = 0;
-    for source in ["gutenberg", "simple", "english"] {
+    let mut names = vec!["gutenberg", "simple", "english"];
+    if cfg!(feature = "v11") {
+        names.push("facts");
+    }
+    for source in names {
         let length = meta["val"]["files"][source]
             .as_u64()
             .context("missing source")? as usize;
-        ensure!(length > T && offset + length <= val.len());
+        ensure!(offset + length <= val.len());
+        if source == "facts" && length <= T {
+            by_source[source] = json!({"tokens":length});
+            offset += length;
+            continue;
+        }
+        ensure!(length > T);
         let ce = train::evaluate(&mut engine, &val[offset..offset + length], B)?;
         by_source[source] = json!({"ce":ce,"perplexity":ce.exp()});
         offset += length;
@@ -160,13 +209,27 @@ pub fn score(o: Score) -> Result<()> {
         n += count;
     }
     let ce = total / n as f64;
+    let facts = rows.iter().filter(|row| row.fact).collect::<Vec<_>>();
+    let mut fact_score = Value::Null;
+    if !facts.is_empty() {
+        let (mut sum, mut tokens) = (0.0, 0usize);
+        for group in facts.chunks(B) {
+            let (x, y, count) = batch(group);
+            sum += engine.loss(&x, &y, 0.)?[0] as f64 * count as f64;
+            tokens += count;
+        }
+        let loss = sum / tokens as f64;
+        fact_score =
+            json!({"conversations":facts.len(),"targets":tokens,"ce":loss,"perplexity":loss.exp()});
+    }
     drop(engine);
     let sweep = recall(o.size, &o.checkpoint)?;
-    println!(
-        "{}",
-        json!({"colour_recall_by_gap":sweep,"text_ce":text_ce,"text_ppl":text_ce.exp(),"by_source":by_source,
-        "sampled_targets_per_stream":8192,"assistant_ce":ce,"assistant_ppl":ce.exp(),"assistant_tokens":n,"conversations":rows.len()})
-    );
+    let mut report = json!({"colour_recall_by_gap":sweep,"text_ce":text_ce,"text_ppl":text_ce.exp(),"by_source":by_source,
+        "sampled_targets_per_stream":8192,"assistant_ce":ce,"assistant_ppl":ce.exp(),"assistant_tokens":n,"conversations":rows.len()});
+    if cfg!(feature = "v11") {
+        report["held_out_fact_replies"] = fact_score;
+    }
+    println!("{report}");
     Ok(())
 }
 fn replay_step(index: usize, replay: bool) -> bool {
@@ -190,9 +253,16 @@ pub fn tune(o: Tune) -> Result<()> {
     );
     ensure!(path != o.base);
     let (rows, meta) = chats("train", None)?;
+    if cfg!(feature = "v11") {
+        let base = crate::bundle::checkpoint_config(&o.base)?;
+        ensure!(
+            !base.chat && base.size == o.size && meta["tokenizer"] == base.tokenizer_sha256,
+            "base checkpoint does not match chat tokenizer"
+        );
+    }
     let per = rows.len().div_ceil(B);
     let epochs = if o.replay { 1 } else { 2 };
-    let text_root = Path::new("data/processed/english_expanded");
+    let text_root = Path::new(crate::train::TEXT_ROOT);
     let text_meta = if o.replay {
         metadata(text_root)?
     } else {
@@ -287,6 +357,9 @@ fn recall(size: Size, file: &Path) -> Result<Value> {
     let mut candidates = vec![];
     for word in colours {
         let ids = encode(&tok, word, false)?;
+        if cfg!(feature = "v11") && ids.len() != 1 {
+            return Ok(json!({"skipped":"colour is not a single token"}));
+        }
         ensure!(ids.len() == 1);
         candidates.push(ids[0] as usize);
     }
@@ -320,6 +393,7 @@ mod tests {
     #[test]
     fn only_shifted_assistant_targets_and_eos() {
         let row = Example {
+            fact: false,
             ids: vec![10, 11, 12, 13, 2],
             labels: vec![-100, -100, -100, 13, 2],
             targets: 2,

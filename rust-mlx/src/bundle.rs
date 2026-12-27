@@ -1,4 +1,4 @@
-//! Portable inference weights and the matching London tokenizer.
+//! Portable inference weights and matching tokenizer.
 use crate::{
     engine::Engine,
     infer,
@@ -39,7 +39,7 @@ pub struct Config {
     step: u64,
     context: i32,
     vocab_size: i32,
-    tokenizer_sha256: String,
+    pub tokenizer_sha256: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -67,6 +67,10 @@ fn metadata(mut input: impl Read) -> Result<Value> {
     Ok(meta.take())
 }
 
+pub fn checkpoint_config(path: &Path) -> Result<Config> {
+    from_checkpoint(&metadata(File::open(path)?)?)
+}
+
 fn from_checkpoint(meta: &Value) -> Result<Config> {
     let recipe: Value = serde_json::from_str(
         meta["recipe"]
@@ -89,18 +93,25 @@ fn from_checkpoint(meta: &Value) -> Result<Config> {
         );
         (&recipe["model"], &recipe["data"])
     };
-    ensure!(
-        data["tokenizer"] == TOKENIZER,
-        "unexpected checkpoint tokenizer"
-    );
+    let sig = data["tokenizer"].as_str().context("missing tokenizer")?;
+    if cfg!(feature = "v11") {
+        ensure!(
+            data["format"] == "v11"
+                && sig.len() == 64
+                && sig.bytes().all(|b| b.is_ascii_hexdigit()),
+            "invalid V1.1 recipe"
+        );
+    } else {
+        ensure!(sig == TOKENIZER, "unexpected checkpoint tokenizer");
+    }
     Ok(Config {
-        version: 1,
+        version: if cfg!(feature = "v11") { 11 } else { 1 },
         size: serde_json::from_value(size.clone())?,
         chat,
         step,
         context: CONTEXT,
         vocab_size: VOCAB,
-        tokenizer_sha256: TOKENIZER.into(),
+        tokenizer_sha256: sig.into(),
     })
 }
 
@@ -108,11 +119,16 @@ pub fn load(dir: &Path) -> Result<(Config, PathBuf)> {
     let manifest: Manifest = serde_json::from_reader(File::open(dir.join(MANIFEST))?)?;
     let c = manifest.model;
     ensure!(
-        c.version == 1
+        c.version == if cfg!(feature = "v11") { 11 } else { 1 }
             && c.step > 0
             && c.context == CONTEXT
             && c.vocab_size == VOCAB
-            && c.tokenizer_sha256 == TOKENIZER,
+            && c.tokenizer_sha256
+                == if cfg!(feature = "v11") {
+                    digest(&dir.join("tokenizer/tokenizer.json"))?
+                } else {
+                    TOKENIZER.to_owned()
+                },
         "incompatible inference bundle"
     );
     let path = dir.join(WEIGHTS);
@@ -146,7 +162,12 @@ fn write(o: &Export) -> Result<()> {
     let c = from_checkpoint(&metadata(&source)?)?;
     let tok_dir = o.out.join("tokenizer");
     fs::create_dir(&tok_dir)?;
-    for name in ["vocab.json", "merges.txt"] {
+    let files: &[&str] = if cfg!(feature = "v11") {
+        &["tokenizer.json"]
+    } else {
+        &["vocab.json", "merges.txt"]
+    };
+    for name in files {
         fs::copy(o.tokenizer.join(name), tok_dir.join(name))?;
     }
     let tokenizer = infer::tokenizer(&tok_dir)?;
@@ -201,6 +222,7 @@ pub fn export(o: Export) -> Result<()> {
             WEIGHTS,
             "tokenizer/vocab.json",
             "tokenizer/merges.txt",
+            "tokenizer/tokenizer.json",
         ] {
             let _ = fs::remove_file(o.out.join(file));
         }
@@ -221,6 +243,10 @@ mod tests {
         let chat =
             json!({"version":1,"steps":100,"size":"Isolated","chat":{"tokenizer":TOKENIZER}});
         for (recipe, chat_mode) in [(base, false), (chat, true)] {
+            let mut recipe = recipe;
+            if cfg!(feature = "v11") {
+                recipe[if chat_mode { "chat" } else { "data" }]["format"] = json!("v11");
+            }
             let mut meta = json!({"step":"12","recipe":recipe.to_string()});
             let c = from_checkpoint(&meta).unwrap();
             assert_eq!((c.size, c.chat, c.step), (Size::Isolated, chat_mode, 12));

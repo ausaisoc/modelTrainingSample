@@ -1,7 +1,11 @@
 //! The London LoopedLM, using FP32 and packed expert matrices. No token is dropped.
 use crate::graph::{Graph, T};
 
-pub const VOCAB: i32 = 50_000;
+pub const VOCAB: i32 = if cfg!(feature = "v11") {
+    16_384
+} else {
+    50_000
+};
 pub const CONTEXT: i32 = 512;
 const HEADS: i32 = 8;
 const KV: i32 = 2;
@@ -282,10 +286,21 @@ impl<'g> Model<'g> {
     pub fn build(&self, decode: bool) {
         let d = self.d;
         let emb = self.w("embed", &[VOCAB, d]);
-        let mut s = emb
-            .take(self.g.input())
-            .view(&[self.b, self.t, 1, d])
-            .op(c"repeat", &[4, 2]);
+        let token = emb.take(self.g.input());
+        // Read once per input. Both depth passes share the same causal state.
+        #[cfg(feature = "v11")]
+        let token = {
+            let memory = self.w("ngrams.table", &[8 * 65536, 32]).op(c"memory", &[]);
+            let gate = token
+                .linear(self.w("ngrams.gate", &[8, d]))
+                .sigmoid()
+                .view(&[self.b, self.t, 8, 1]);
+            let update = (memory * gate)
+                .view(&[self.b, self.t, 256])
+                .linear(self.w("ngrams.project", &[d, 256]));
+            token + update
+        };
+        let mut s = token.view(&[self.b, self.t, 1, d]).op(c"repeat", &[4, 2]);
         let mut aux = self.g.constant(0.);
         for _ in 0..PASSES {
             for i in 0..LAYERS {
@@ -331,7 +346,13 @@ mod tests {
             Model::new(&a, size, 8, 512).build(false);
             let b = Graph::default();
             Model::new(&b, size, 1, 32).build(true);
-            assert_eq!(a.count(), total);
+            let width = if size == Size::Small { 128 } else { 512 };
+            let expected = if cfg!(feature = "v11") {
+                total - (50_000 - 16_384) * width + 8 * 65536 * 32 + (256 + 8) * width
+            } else {
+                total
+            };
+            assert_eq!(a.count(), expected);
             let params = a.weights.borrow();
             assert_eq!(*params, *b.weights.borrow());
             let names: HashSet<_> = params.iter().map(|(s, _, _)| s).collect();

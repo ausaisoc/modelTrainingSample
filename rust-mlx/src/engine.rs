@@ -31,6 +31,7 @@ extern "C" {
         n: usize,
         x: *const i32,
         y: *const i32,
+        slots: *const i32,
         b: i32,
         t: i32,
         last: i32,
@@ -64,6 +65,18 @@ impl Drop for Engine {
         unsafe { close_model(self.handle) }
     }
 }
+fn memory(ids: &[i32], time: i32) -> Option<Vec<i32>> {
+    #[cfg(feature = "v11")]
+    {
+        Some(crate::ngrams::slots(ids, time as usize))
+    }
+    #[cfg(not(feature = "v11"))]
+    {
+        let _ = (ids, time);
+        None
+    }
+}
+
 impl Engine {
     pub fn new(
         size: Size,
@@ -131,6 +144,7 @@ impl Engine {
         );
         let ops = self.program.ops.borrow();
         let mut metrics = [0.; 2];
+        let slots = memory(x, self.time);
         unsafe {
             check(execute(
                 self.handle,
@@ -138,6 +152,7 @@ impl Engine {
                 ops.len(),
                 x.as_ptr(),
                 y.as_ptr(),
+                slots.as_ref().map_or(ptr::null(), |s| s.as_ptr()),
                 self.batch,
                 self.time,
                 -1,
@@ -180,6 +195,7 @@ impl Engine {
         }
         let ops = self.program.ops.borrow();
         let mut sums = vec![0.; batch as usize];
+        let slots = memory(x, time);
         unsafe {
             check(execute(
                 self.handle,
@@ -187,6 +203,7 @@ impl Engine {
                 ops.len(),
                 x.as_ptr(),
                 y.as_ptr(),
+                slots.as_ref().map_or(ptr::null(), |s| s.as_ptr()),
                 batch,
                 time,
                 -1,
@@ -227,6 +244,7 @@ impl Engine {
         }
         let ops = self.program.ops.borrow();
         let mut out = vec![0.; VOCAB as usize];
+        let slots = memory(&padded, self.time);
         unsafe {
             check(execute(
                 self.handle,
@@ -234,6 +252,7 @@ impl Engine {
                 ops.len(),
                 padded.as_ptr(),
                 ptr::null(),
+                slots.as_ref().map_or(ptr::null(), |s| s.as_ptr()),
                 1,
                 self.time,
                 ids.len() as i32 - 1,

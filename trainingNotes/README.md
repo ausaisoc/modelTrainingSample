@@ -6,6 +6,8 @@ The largest measured change was on replies. Perplexity fell from 42.12 to 10.58.
 
 [Public checkpoints and inference instructions](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M) · [Evaluation data](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M/blob/d756edc28999ce9dd55578ed81c120d3dc6e4be8/evaluation.json) · [Training code](../rust-mlx/) · [Validation curve](validation.csv) · [Correct counts](accuracy.csv)
 
+The [V1.1 field notes](v1.1.md) cover the lowercase corpus, replacement tokenizer and trainable n-gram tables.
+
 ## What we trained
 
 The 100,279,936-parameter decoder shares eight blocks across two passes. Six blocks use gated delta memory and two use sparse attention. Each token goes to two of eight routed experts and a gated shared expert. The 50,000-token byte-level BPE vocabulary and merge rules come from [TimeCapsuleLLM](https://github.com/haykgrigo3/TimeCapsuleLLM). The weights started from a random initialisation. The model has a 512-token context, including any prompt formatting and output.

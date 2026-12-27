@@ -16,11 +16,35 @@ use std::{
 const LENGTH: usize = CONTEXT as usize;
 const WINDOWS: usize = 8;
 pub const TOKENIZER: &str = "3eaf8786d0e3de7a3f6f1cab4e431f97e3f48500c706110f17c2c55a0bb6a0ce";
+pub const TEXT_ROOT: &str = if cfg!(feature = "v11") {
+    "data/processed/v11/english"
+} else {
+    "data/processed/english_expanded"
+};
+pub const CHAT_ROOT: &str = if cfg!(feature = "v11") {
+    "data/processed/v11/instruct"
+} else {
+    "data/processed/instruct_expanded"
+};
+
+pub fn verify_metadata(meta: &Value) -> Result<()> {
+    if cfg!(feature = "v11") {
+        let path = Path::new(crate::infer::DEFAULT_TOKENIZER).join("tokenizer.json");
+        ensure!(
+            meta["format"] == "v11" && meta["tokenizer"] == crate::instruct::digest(&path)?,
+            "expected V1.1 data with its own tokenizer"
+        );
+    } else {
+        ensure!(meta["tokenizer"] == TOKENIZER, "unexpected tokenizer");
+    }
+    Ok(())
+}
+
 #[derive(clap::Args)]
 pub struct Options {
     #[arg(long, value_enum)]
     pub size: Size,
-    #[arg(long, default_value = "data/processed/english_expanded")]
+    #[arg(long, default_value = TEXT_ROOT)]
     data: PathBuf,
     #[arg(long)]
     run: PathBuf,
@@ -52,6 +76,12 @@ pub fn read(path: &Path, split: &str, meta: &Value) -> Result<Vec<u16>> {
         ids.len() > LENGTH && ids.iter().all(|x| i32::from(*x) < VOCAB),
         "invalid {split} stream"
     );
+    if cfg!(feature = "v11") {
+        ensure!(
+            ids.iter().all(|&n| n == 2 || n >= 5),
+            "unexpected reserved token"
+        );
+    }
     Ok(ids)
 }
 pub fn batch(ids: &[u16], indices: &[usize]) -> (Vec<i32>, Vec<i32>) {
@@ -103,7 +133,7 @@ pub fn run(o: Options) -> Result<()> {
         "Use --resume with an existing checkpoint or choose a new run"
     );
     let meta: Value = serde_json::from_slice(&fs::read(o.data.join("metadata.json"))?)?;
-    ensure!(meta["tokenizer"] == TOKENIZER, "unexpected tokenizer");
+    verify_metadata(&meta)?;
     let ids = read(&o.data, "train", &meta)?;
     let val = read(&o.data, "val", &meta)?;
     let n = (ids.len() - 1) / LENGTH;

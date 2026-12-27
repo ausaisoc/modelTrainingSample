@@ -41,7 +41,7 @@ static Shape dims(const int32_t *d) {
 }
 
 static array op(const Op &o, const Arrays &v, const Arrays &w,
-                const array &input, int last, bool masked) {
+                const array &input, const array &slots, int last, bool masked) {
   std::string_view tag(o.tag);
   auto d = o.d;
   if (tag == "param")
@@ -128,6 +128,10 @@ static array op(const Op &o, const Arrays &v, const Arrays &w,
     return floor_divide(x + 1, array(4));
   if (tag == "div2")
     return floor_divide(x, array(uint32_t(2)));
+  if (tag == "memory") {
+    auto active = expand_dims(astype(slots >= 0, float32), -1);
+    return take(x, maximum(slots, array(0)), 0) * active;
+  }
   if (tag == "take")
     return take(x, y, 0);
   if (tag == "gather")
@@ -228,17 +232,18 @@ const char *save_state(State *s, const char *path, const char *recipe) {
 // accumulating gradients if scale > 0. Always evaluate before returning to
 // Rust.
 const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
-                    const int32_t *labels, int batch, int time, int last,
+                    const int32_t *labels, const int32_t *memory, int batch, int time, int last,
                     float scale, bool masked, bool per_row, float *out) {
   TRY {
     if (per_row && (!masked || scale != 0 || last >= 0 || !labels))
       throw std::runtime_error("invalid option scoring mode");
     auto input = array(tokens, {batch, time}, int32);
+    auto slots = memory ? array(memory, {batch, time, 8}, int32) : input;
     auto graph = [&](const Arrays &w) -> Arrays {
       Arrays v;
       v.reserve(n);
       for (size_t i = 0; i + 1 < n; ++i) {
-        v.push_back(op(ops[i], v, w, input, last, masked));
+        v.push_back(op(ops[i], v, w, input, slots, last, masked));
       }
       auto &result = ops[n - 1];
       auto logits = v.at(result.x);
@@ -277,7 +282,7 @@ const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
       values = graph(s->w);
     if (last >= 0) {
       auto a = contiguous(values[0]);
-      if (a.size() != 50000 || a.dtype() != float32)
+      if (a.size() != (memory ? 16384u : 50000u) || a.dtype() != float32)
         throw std::runtime_error("wrong logits shape");
       eval(a);
       std::copy_n(a.data<float>(), a.size(), out);

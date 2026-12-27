@@ -15,7 +15,21 @@ use std::{
 };
 use tokenizers::{models::bpe::BPE, pre_tokenizers::byte_level::ByteLevel, Tokenizer};
 
-pub const DEFAULT_TOKENIZER: &str = "data/tokenizers/london";
+pub const DEFAULT_TOKENIZER: &str = if cfg!(feature = "v11") {
+    "data/processed/v11/tokenizer"
+} else {
+    "data/tokenizers/london"
+};
+pub const READER: &str = if cfg!(feature = "v11") {
+    "reader: "
+} else {
+    "Reader: "
+};
+pub const TUTOR: &str = if cfg!(feature = "v11") {
+    " tutor: "
+} else {
+    "Tutor: "
+};
 
 #[derive(clap::Args)]
 pub struct Options {
@@ -47,6 +61,23 @@ pub struct Options {
 }
 
 pub fn tokenizer(path: &Path) -> Result<Tokenizer> {
+    if cfg!(feature = "v11") {
+        let tok =
+            Tokenizer::from_file(path.join("tokenizer.json")).map_err(anyhow::Error::from_boxed)?;
+        ensure!(tok.get_vocab_size(true) == VOCAB as usize);
+        let vocab = tok.get_vocab(true);
+        ensure!(vocab.keys().all(|s| !s.is_empty()
+            && s.bytes()
+                .all(|c| (32..=126).contains(&c) && !c.is_ascii_uppercase())));
+        for (i, special) in ["<s>", "<pad>", "</s>", "<unk>", "<mask>"]
+            .iter()
+            .enumerate()
+        {
+            ensure!(tok.token_to_id(special) == Some(i as u32));
+        }
+        ensure!(encode(&tok, "HELLO\nWORLD", false)? == encode(&tok, "hello world", false)?);
+        return Ok(tok);
+    }
     let vocab = path.join("vocab.json");
     let merges = path.join("merges.txt");
     let mut digest = Sha256::new();
@@ -70,13 +101,23 @@ pub fn tokenizer(path: &Path) -> Result<Tokenizer> {
 }
 pub fn encode(tok: &Tokenizer, text: &str, chat: bool) -> Result<Vec<u32>> {
     let parts = if chat {
-        vec!["Reader: ", text, "\n", "Tutor: "]
+        if cfg!(feature = "v11") {
+            vec![READER, text, TUTOR]
+        } else {
+            vec![READER, text, "\n", TUTOR]
+        }
     } else {
         vec![text]
     };
     let mut ids = vec![];
     for part in parts {
         let e = tok.encode(part, false).map_err(anyhow::Error::from_boxed)?;
+        if cfg!(feature = "v11") {
+            ensure!(
+                !e.get_ids().is_empty() && e.get_ids().iter().all(|&n| n >= 5),
+                "empty text or control token in body"
+            );
+        }
         ids.extend_from_slice(e.get_ids());
     }
     Ok(ids)
@@ -141,6 +182,11 @@ fn generate(
     let prefill = begin.elapsed();
     let start = Instant::now();
     for j in 0..o.tokens {
+        if cfg!(feature = "v11") {
+            for i in [0, 1, 3, 4] {
+                logits[i] = f32::NEG_INFINITY;
+            }
+        }
         let id = sample(&logits, o.temperature, o.top_k, o.top_p, rng);
         if id == 2 {
             break;
@@ -189,6 +235,18 @@ pub fn run(mut o: Options) -> Result<()> {
             )?,
         )
     };
+    if cfg!(feature = "v11") && o.bundle.is_none() {
+        let c = crate::bundle::checkpoint_config(&checkpoint)?;
+        let path = o
+            .tokenizer
+            .as_deref()
+            .unwrap_or_else(|| Path::new(DEFAULT_TOKENIZER));
+        ensure!(
+            c.size == size
+                && c.tokenizer_sha256 == crate::instruct::digest(&path.join("tokenizer.json"))?,
+            "V1.1 checkpoint/tokenizer mismatch"
+        );
+    }
     let mut rng = StdRng::seed_from_u64(o.seed);
     let t = if let Some(s) = &o.prompt {
         let n = encode(&tok, s, o.chat)?.len();

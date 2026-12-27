@@ -44,7 +44,7 @@ pub fn check(size: Size, dir: &Path) -> Result<()> {
 /// Counterfactual packed documents. Only the unrelated prefix changes.
 pub fn compare(file: &Path) -> Result<()> {
     use crate::train;
-    let data = Path::new("data/processed/english_expanded");
+    let data = Path::new(crate::train::TEXT_ROOT);
     let meta = serde_json::from_slice(&fs::read(data.join("metadata.json"))?)?;
     let ids = train::read(data, "val", &meta)?;
     for size in [Size::Full, Size::Isolated, Size::Hybrid] {
