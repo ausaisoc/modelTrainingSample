@@ -229,8 +229,10 @@ const char *save_state(State *s, const char *path, const char *recipe) {
 // Rust.
 const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
                     const int32_t *labels, int batch, int time, int last,
-                    float scale, bool masked, float *out) {
+                    float scale, bool masked, bool per_row, float *out) {
   TRY {
+    if (per_row && (!masked || scale != 0 || last >= 0 || !labels))
+      throw std::runtime_error("invalid option scoring mode");
     auto input = array(tokens, {batch, time}, int32);
     auto graph = [&](const Arrays &w) -> Arrays {
       Arrays v;
@@ -247,6 +249,8 @@ const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
       if (masked) {
         auto mask = astype(targets >= 0, float32);
         auto losses = fast::cross_entropy(logits, maximum(targets, array(0)));
+        if (per_row)
+          return {sum(losses * mask, 1)};
         auto ce = sum(losses * mask) / sum(mask);
         return {ce * scale, ce, aux};
       }
@@ -275,6 +279,12 @@ const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
       auto a = contiguous(values[0]);
       if (a.size() != 50000 || a.dtype() != float32)
         throw std::runtime_error("wrong logits shape");
+      eval(a);
+      std::copy_n(a.data<float>(), a.size(), out);
+    } else if (per_row) {
+      auto a = contiguous(values.at(0));
+      if (a.size() != static_cast<size_t>(batch) || a.dtype() != float32)
+        throw std::runtime_error("unexpected score shape");
       eval(a);
       std::copy_n(a.data<float>(), a.size(), out);
     } else {

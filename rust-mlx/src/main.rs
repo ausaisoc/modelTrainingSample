@@ -1,4 +1,5 @@
 mod bundle;
+mod choices;
 mod engine;
 mod graph;
 mod infer;
@@ -18,6 +19,11 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     Count,
+    /// Read [prefix length, token IDs] rows from stdin and return the answer losses.
+    ScoreOptions {
+        #[arg(long)]
+        weights: PathBuf,
+    },
     Compare {
         #[arg(long)]
         checkpoint: PathBuf,
@@ -40,6 +46,7 @@ fn main() -> anyhow::Result<()> {
     std::env::set_var("MLX_ENABLE_TF32", "0");
     match Cli::parse().cmd {
         Command::Compare { checkpoint } => parity::compare(&checkpoint),
+        Command::ScoreOptions { weights } => choices::run(&weights),
         Command::Count => {
             for size in [Size::Small, Size::Full] {
                 let g = graph::Graph::default();

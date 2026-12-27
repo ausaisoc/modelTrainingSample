@@ -1,0 +1,382 @@
+{
+  "model": "au-ai-soc/EscarpmentLLM-100M",
+  "weights_revision": "9f95bd6ce44bf4f3ae6a2b0c6bc8b56d7af5250c",
+  "format": "KQuant-inspired MLX affine, independent implementation",
+  "calibration_inputs": 4096,
+  "text_targets": 6144,
+  "text_windows": 12,
+  "kl_direction": "FP32 to candidate, mean nats per target",
+  "top1_equal": "Count of highest-probability tokens matching FP32",
+  "zero_shot_primary_counts": {
+    "arc_easy": "correct",
+    "arc_challenge": "correct_norm",
+    "piqa": "correct",
+    "hellaswag": "correct_norm"
+  },
+  "zero_shot_options": 58032,
+  "validation_subset_scoring": "Mean conditional log probability per answer token, stage-specific prompts",
+  "checkpoints": {
+    "base": {
+      "profiles": {
+        "fp32": {
+          "bytes": 401136592,
+          "kl_nats": 0.0,
+          "perplexity": 37.56042472956707,
+          "top1_equal": 6144,
+          "sha256": "36835389c52aebc7ca9ab761d6c26604632dcf5a6087caaf5bb2b466482467c7",
+          "validation_subset": {
+            "arc": {
+              "correct": 60,
+              "total": 200,
+              "accuracy": 0.3
+            },
+            "piqa": {
+              "correct": 106,
+              "total": 200,
+              "accuracy": 0.53
+            }
+          }
+        },
+        "plain": {
+          "bytes": 57974544,
+          "kl_nats": 1.24978285903732,
+          "perplexity": 134.66372719856523,
+          "top1_equal": 3668,
+          "sha256": "8509fc8b855e1a12aae11ecfaa38806cfe1d1401470bb5730c8cca116480919f",
+          "validation_subset": {
+            "arc": {
+              "correct": 55,
+              "total": 200,
+              "accuracy": 0.275
+            },
+            "piqa": {
+              "correct": 105,
+              "total": 200,
+              "accuracy": 0.525
+            }
+          }
+        },
+        "calibrated": {
+          "bytes": 57974544,
+          "kl_nats": 0.7261911562333504,
+          "perplexity": 75.92020479671177,
+          "top1_equal": 3910,
+          "sha256": "1f12d2aa197854c0900bebb4454327e8ec250b574e67620eaf182400654a682d",
+          "validation_subset": {
+            "arc": {
+              "correct": 54,
+              "total": 200,
+              "accuracy": 0.27
+            },
+            "piqa": {
+              "correct": 96,
+              "total": 200,
+              "accuracy": 0.48
+            }
+          }
+        },
+        "mixed-plain": {
+          "bytes": 77975368,
+          "kl_nats": 0.023910349196133513,
+          "perplexity": 38.517711298126315,
+          "top1_equal": 5646,
+          "sha256": "4e94e01ec009e80572ebefcb6bdf6c97757455369e94671a4daf0d6e021a1e93",
+          "validation_subset": {
+            "arc": {
+              "correct": 57,
+              "total": 200,
+              "accuracy": 0.285
+            },
+            "piqa": {
+              "correct": 106,
+              "total": 200,
+              "accuracy": 0.53
+            }
+          }
+        },
+        "mixed": {
+          "bytes": 77975368,
+          "kl_nats": 0.019426537638840575,
+          "perplexity": 38.349029493944826,
+          "top1_equal": 5692,
+          "sha256": "38945cc7a1780f23c1e85851f27be91cf4ba81dff3107939cb3f0c15bbea756f",
+          "validation_subset": {
+            "arc": {
+              "correct": 57,
+              "total": 200,
+              "accuracy": 0.285
+            },
+            "piqa": {
+              "correct": 104,
+              "total": 200,
+              "accuracy": 0.52
+            }
+          }
+        },
+        "Q8_0": {
+          "bytes": 108513344,
+          "kl_nats": 0.01262319550733082,
+          "perplexity": 37.870459920540625,
+          "top1_equal": 5830,
+          "sha256": "3bded4636b04556240dc1eacf67f1c85ecc4de89a9c53d725e1b0d79c893835b",
+          "validation_subset": {
+            "arc": {
+              "correct": 60,
+              "total": 200,
+              "accuracy": 0.3
+            },
+            "piqa": {
+              "correct": 108,
+              "total": 200,
+              "accuracy": 0.54
+            }
+          }
+        }
+      },
+      "zero_shot": {
+        "fp32": {
+          "arc_easy": {
+            "total": 2376,
+            "correct": 793,
+            "correct_norm": 773,
+            "acc": 0.33375420875420875,
+            "acc_norm": 0.3253367003367003
+          },
+          "arc_challenge": {
+            "total": 1172,
+            "correct": 214,
+            "correct_norm": 264,
+            "acc": 0.1825938566552901,
+            "acc_norm": 0.22525597269624573
+          },
+          "piqa": {
+            "total": 1838,
+            "correct": 1011,
+            "correct_norm": 966,
+            "acc": 0.5500544069640914,
+            "acc_norm": 0.5255712731229597
+          },
+          "hellaswag": {
+            "total": 10042,
+            "correct": 2643,
+            "correct_norm": 2668,
+            "acc": 0.26319458275243973,
+            "acc_norm": 0.2656841266679944
+          }
+        },
+        "mixed": {
+          "arc_easy": {
+            "total": 2376,
+            "correct": 768,
+            "correct_norm": 771,
+            "acc": 0.32323232323232326,
+            "acc_norm": 0.3244949494949495
+          },
+          "arc_challenge": {
+            "total": 1172,
+            "correct": 225,
+            "correct_norm": 264,
+            "acc": 0.19197952218430034,
+            "acc_norm": 0.22525597269624573
+          },
+          "piqa": {
+            "total": 1838,
+            "correct": 1006,
+            "correct_norm": 950,
+            "acc": 0.5473340587595212,
+            "acc_norm": 0.5168661588683352
+          },
+          "hellaswag": {
+            "total": 10042,
+            "correct": 2640,
+            "correct_norm": 2662,
+            "acc": 0.26289583748257317,
+            "acc_norm": 0.2650866361282613
+          }
+        }
+      },
+      "validation_subset_questions_sha256": "8f6bdd75283aecef873257f12b7b29ab78c1e71c75e8089706c8eb26630e1682"
+    },
+    "chat": {
+      "profiles": {
+        "fp32": {
+          "bytes": 401136592,
+          "kl_nats": 0.0,
+          "perplexity": 55.173029057828394,
+          "top1_equal": 6144,
+          "sha256": "b8e424c2569da4d0d03f761a986021fb427e6be97d13716e1c92e3ad0f7b8333",
+          "validation_subset": {
+            "arc": {
+              "correct": 38,
+              "total": 200,
+              "accuracy": 0.19
+            },
+            "piqa": {
+              "correct": 108,
+              "total": 200,
+              "accuracy": 0.54
+            }
+          }
+        },
+        "plain": {
+          "bytes": 57974544,
+          "kl_nats": 1.6676215703288715,
+          "perplexity": 296.40467512513135,
+          "top1_equal": 3031,
+          "sha256": "829a4641c22f449966f28cfe8662e84ca7963e4cf41ae13d44184684558a088c",
+          "validation_subset": {
+            "arc": {
+              "correct": 48,
+              "total": 200,
+              "accuracy": 0.24
+            },
+            "piqa": {
+              "correct": 99,
+              "total": 200,
+              "accuracy": 0.495
+            }
+          }
+        },
+        "calibrated": {
+          "bytes": 57974544,
+          "kl_nats": 0.9465509230891863,
+          "perplexity": 137.8274214805264,
+          "top1_equal": 3567,
+          "sha256": "c8c98ccbf67b32f3bd736dc2effa5b51e3a9ddff1a1e87c43886e50062d87e04",
+          "validation_subset": {
+            "arc": {
+              "correct": 44,
+              "total": 200,
+              "accuracy": 0.22
+            },
+            "piqa": {
+              "correct": 96,
+              "total": 200,
+              "accuracy": 0.48
+            }
+          }
+        },
+        "mixed-plain": {
+          "bytes": 77975368,
+          "kl_nats": 0.08820626399635027,
+          "perplexity": 59.94706160517315,
+          "top1_equal": 5286,
+          "sha256": "43d0d0d320fef97a6aab62b1a31846a0f718d1e5fefbbb5fbcd71a6cb30f1126",
+          "validation_subset": {
+            "arc": {
+              "correct": 39,
+              "total": 200,
+              "accuracy": 0.195
+            },
+            "piqa": {
+              "correct": 107,
+              "total": 200,
+              "accuracy": 0.535
+            }
+          }
+        },
+        "mixed": {
+          "bytes": 77975368,
+          "kl_nats": 0.07019235484767705,
+          "perplexity": 59.14453494760252,
+          "top1_equal": 5363,
+          "sha256": "2fceab38b6c3eacdcd2e53144b2f63f7baed0c1774c82105d95771d7685889da",
+          "validation_subset": {
+            "arc": {
+              "correct": 37,
+              "total": 200,
+              "accuracy": 0.185
+            },
+            "piqa": {
+              "correct": 108,
+              "total": 200,
+              "accuracy": 0.54
+            }
+          }
+        },
+        "Q8_0": {
+          "bytes": 108513344,
+          "kl_nats": 0.060364472990234695,
+          "perplexity": 58.39550350649506,
+          "top1_equal": 5540,
+          "sha256": "e398ba4f940ec62857f1ea7e9327491e19d2640a8daef480dc0b77b9599685c3",
+          "validation_subset": {
+            "arc": {
+              "correct": 37,
+              "total": 200,
+              "accuracy": 0.185
+            },
+            "piqa": {
+              "correct": 104,
+              "total": 200,
+              "accuracy": 0.52
+            }
+          }
+        }
+      },
+      "zero_shot": {
+        "fp32": {
+          "arc_easy": {
+            "total": 2376,
+            "correct": 798,
+            "correct_norm": 754,
+            "acc": 0.33585858585858586,
+            "acc_norm": 0.31734006734006737
+          },
+          "arc_challenge": {
+            "total": 1172,
+            "correct": 217,
+            "correct_norm": 262,
+            "acc": 0.18515358361774745,
+            "acc_norm": 0.2235494880546075
+          },
+          "piqa": {
+            "total": 1838,
+            "correct": 1012,
+            "correct_norm": 971,
+            "acc": 0.5505984766050055,
+            "acc_norm": 0.5282916213275299
+          },
+          "hellaswag": {
+            "total": 10042,
+            "correct": 2646,
+            "correct_norm": 2689,
+            "acc": 0.2634933280223063,
+            "acc_norm": 0.26777534355706034
+          }
+        },
+        "mixed": {
+          "arc_easy": {
+            "total": 2376,
+            "correct": 794,
+            "correct_norm": 772,
+            "acc": 0.3341750841750842,
+            "acc_norm": 0.32491582491582494
+          },
+          "arc_challenge": {
+            "total": 1172,
+            "correct": 223,
+            "correct_norm": 258,
+            "acc": 0.19027303754266212,
+            "acc_norm": 0.22013651877133106
+          },
+          "piqa": {
+            "total": 1838,
+            "correct": 1012,
+            "correct_norm": 982,
+            "acc": 0.5505984766050055,
+            "acc_norm": 0.5342763873775843
+          },
+          "hellaswag": {
+            "total": 10042,
+            "correct": 2646,
+            "correct_norm": 2661,
+            "acc": 0.2634933280223063,
+            "acc_norm": 0.2649870543716391
+          }
+        }
+      },
+      "validation_subset_questions_sha256": "8f6bdd75283aecef873257f12b7b29ab78c1e71c75e8089706c8eb26630e1682"
+    }
+  }
+}

@@ -21,7 +21,18 @@ Instruction tuning changed V1's accuracy by less than 0.3 percentage points on e
 
 Both 135M models scored higher on all four tasks. The models differ in training data, training budget and tokenisation. We did not test for overlap between pretraining material and the benchmark questions.
 
-Read the [training notes](trainingNotes/) for the learning curve, recovery timeline and evaluation counts. The [public model page](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M) includes the checkpoints, inference scripts, GGUF files and 78 MB mixed-precision packs. See [quantisation results](trainingNotes/quantisation.md) for the change in accuracy and perplexity.
+Read the [training notes](trainingNotes/) for the learning curve, recovery timeline and evaluation counts. The [public model page](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M) includes the checkpoints, inference scripts and GGUF files.
+
+### V1 quantisation benchmarks
+
+Each [mixed pack](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M/tree/main/kquant-mixed) uses 78.0 MB for weights, down from 401.1 MB. We repeated the same questions with the same scoring rules. The figures in brackets show the change from FP32 in percentage points, calculated before rounding.
+
+| Mixed checkpoint | ARC-Easy | ARC-Challenge | PIQA | HellaSwag |
+|---|---:|---:|---:|---:|
+| Base | 32.32% (−1.05) | 22.53% (0.00) | 54.73% (−0.27) | 26.51% (−0.06) |
+| Chat | 33.42% (−0.17) | 22.01% (−0.34) | 55.06% (0.00) | 26.50% (−0.28) |
+
+[Run the quantisation code](quantisation/) · [Compare accuracy and perplexity](trainingNotes/quantisation.md) · [Download the numerical results](benchmarks/v1-quantisation.json)
 
 ## Where this project comes from
 

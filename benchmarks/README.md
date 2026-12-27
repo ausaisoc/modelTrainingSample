@@ -4,6 +4,7 @@
 
 | Run | Code | Latest measurements |
 |---|---|---|
+| V1 quantisation | [Fit, run and score the mixed packs](../quantisation/) | [Accuracy and perplexity](../trainingNotes/quantisation.md) · [Results file](v1-quantisation.json) |
 | V1.5 | [350M Rust trainer](https://github.com/ausaisoc/modelTrainingSample/blob/port/rust-mlx-v1.5/rust-mlx/V15.md) | [V1.5 validation and chat](https://github.com/ausaisoc/modelTrainingSample/blob/port/rust-mlx-v1.5/benchmarks/v1.5.md) |
 | V2 | [Low-rank adaptation pilot](https://github.com/ausaisoc/modelTrainingSample/blob/port/rust-mlx-v2/v2/README.md) | [V2 before and after adaptation](https://github.com/ausaisoc/modelTrainingSample/blob/port/rust-mlx-v2/benchmarks/v2.md) |
 

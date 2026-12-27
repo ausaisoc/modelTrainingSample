@@ -1,0 +1,22 @@
+{
+  "base/config.json": "97a4a850eda46d33c18eabcf4808f6e401ec2c29abf50df5e347a08511ff4087",
+  "base/model.safetensors": "36835389c52aebc7ca9ab761d6c26604632dcf5a6087caaf5bb2b466482467c7",
+  "base/tokenizer/merges.txt": "f275a8af01f2214133f858bd18de1288d6eba56317dd079431cc9fa19575d960",
+  "base/tokenizer/vocab.json": "a8b82ce286097a443436e6bff2dd300a56fc155a8829bf63b6de529c1a51fc8a",
+  "chat/config.json": "2765f8a533043da1d9e5ff7cc3df92fdea71a125aa98611ebabb85a19000fa16",
+  "chat/model.safetensors": "b8e424c2569da4d0d03f761a986021fb427e6be97d13716e1c92e3ad0f7b8333",
+  "chat/tokenizer/merges.txt": "f275a8af01f2214133f858bd18de1288d6eba56317dd079431cc9fa19575d960",
+  "chat/tokenizer/vocab.json": "a8b82ce286097a443436e6bff2dd300a56fc155a8829bf63b6de529c1a51fc8a",
+  "gguf/EscarpmentLLM-100M-base-F32.gguf": "580311a5790540f6dc9c9c3a9408f7130b2ae6a004ed3640537c7b1f6a3dad9d",
+  "gguf/EscarpmentLLM-100M-base-Q8_0.gguf": "3bded4636b04556240dc1eacf67f1c85ecc4de89a9c53d725e1b0d79c893835b",
+  "gguf/EscarpmentLLM-100M-chat-F32.gguf": "fd32a644fd60992245d16c1772a9d483ea921e4044f68e20212ea6dff421702e",
+  "gguf/EscarpmentLLM-100M-chat-Q8_0.gguf": "e398ba4f940ec62857f1ea7e9327491e19d2640a8daef480dc0b77b9599685c3",
+  "kquant-mixed/base/config.json": "37f19f7adb6c3dede69e4e354aaedf11645c3b7eaa82ae687c989eb1f07c47f4",
+  "kquant-mixed/base/model.safetensors": "38945cc7a1780f23c1e85851f27be91cf4ba81dff3107939cb3f0c15bbea756f",
+  "kquant-mixed/base/tokenizer/merges.txt": "f275a8af01f2214133f858bd18de1288d6eba56317dd079431cc9fa19575d960",
+  "kquant-mixed/base/tokenizer/vocab.json": "a8b82ce286097a443436e6bff2dd300a56fc155a8829bf63b6de529c1a51fc8a",
+  "kquant-mixed/chat/config.json": "11bd59cdf79aff972c3c809315ed48604ced06d2dc49f79cd8a7ea5125548de0",
+  "kquant-mixed/chat/model.safetensors": "2fceab38b6c3eacdcd2e53144b2f63f7baed0c1774c82105d95771d7685889da",
+  "kquant-mixed/chat/tokenizer/merges.txt": "f275a8af01f2214133f858bd18de1288d6eba56317dd079431cc9fa19575d960",
+  "kquant-mixed/chat/tokenizer/vocab.json": "a8b82ce286097a443436e6bff2dd300a56fc155a8829bf63b6de529c1a51fc8a"
+}

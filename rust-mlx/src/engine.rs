@@ -36,6 +36,7 @@ extern "C" {
         last: i32,
         scale: f32,
         masked: bool,
+        per_row: bool,
         out: *mut f32,
     ) -> Error;
     fn update(s: Handle, lr: f32, protect_embedding: bool, out: *mut f32) -> Error;
@@ -142,11 +143,64 @@ impl Engine {
                 -1,
                 scale,
                 y.contains(&-100),
+                false,
                 metrics.as_mut_ptr(),
             ))?;
         }
         ensure!(metrics.iter().all(|v| v.is_finite()), "nonfinite loss");
         Ok(metrics)
+    }
+    /// Evaluate one masked sum per candidate using the shared V1 weights.
+    pub fn option_losses(
+        &mut self,
+        batch: i32,
+        time: i32,
+        x: &[i32],
+        y: &[i32],
+    ) -> Result<Vec<f32>> {
+        ensure!(!self.decode && batch > 0 && (32..=512).contains(&time) && time % 32 == 0);
+        ensure!(x.len() == batch as usize * time as usize && x.len() == y.len());
+        ensure!(
+            x.iter().all(|&id| (0..VOCAB).contains(&id))
+                && y.iter().all(|&id| id == -100 || (0..VOCAB).contains(&id))
+                && y.chunks_exact(time as usize)
+                    .all(|row| row.iter().any(|&id| id >= 0)),
+            "invalid answer inputs"
+        );
+        if self.batch != batch || self.time != time {
+            let graph = Graph::default();
+            Model::new(&graph, Size::Isolated, batch, time).build(false);
+            ensure!(
+                *graph.weights.borrow() == *self.program.weights.borrow(),
+                "shape changed V1 weights"
+            );
+            self.program = graph;
+            self.batch = batch;
+            self.time = time;
+        }
+        let ops = self.program.ops.borrow();
+        let mut sums = vec![0.; batch as usize];
+        unsafe {
+            check(execute(
+                self.handle,
+                ops.as_ptr(),
+                ops.len(),
+                x.as_ptr(),
+                y.as_ptr(),
+                batch,
+                time,
+                -1,
+                0.,
+                true,
+                true,
+                sums.as_mut_ptr(),
+            ))?;
+        }
+        ensure!(
+            sums.iter().all(|s| s.is_finite() && *s >= 0.),
+            "invalid answer loss"
+        );
+        Ok(sums)
     }
     pub fn update(&mut self, lr: f32) -> Result<[f32; 2]> {
         ensure!(!self.decode, "cannot update an inference engine");
@@ -184,6 +238,7 @@ impl Engine {
                 self.time,
                 ids.len() as i32 - 1,
                 0.,
+                false,
                 false,
                 out.as_mut_ptr(),
             ))?;
