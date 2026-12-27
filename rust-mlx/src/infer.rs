@@ -15,7 +15,7 @@ use std::{
 };
 use tokenizers::{models::bpe::BPE, pre_tokenizers::byte_level::ByteLevel, Tokenizer};
 
-pub const DEFAULT_TOKENIZER: &str = "experiments/london-1800-1875/v0.5/v0.5/tokenizer_london";
+pub const DEFAULT_TOKENIZER: &str = "data/tokenizers/london";
 
 #[derive(clap::Args)]
 pub struct Options {

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data/raw/expanded"
 LOCK = ROOT / "data/manifests/expanded_sources.json"
 WIKI = RAW / "wikipedia-20231101.zip"

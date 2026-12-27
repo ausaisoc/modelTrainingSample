@@ -1,15 +1,16 @@
 # Finding your way around modelTrainingSample
 
-Start with the [quick run](../README.md). The historical folder name in the paths below reflects the origin of the tokenizer. The main experiment also uses modern English.
+Start with the [quick run](../README.md). The full English run combines historical books with modern Wikipedia articles.
 
 | Path | Purpose |
 |---|---|
-| [looped_moe](../experiments/london-1800-1875/looped_moe/) | PyTorch training and chat examples with tests |
+| [training](../training/) | PyTorch training and chat examples with tests |
 | [rust-mlx](../rust-mlx/) | Train and evaluate on Apple silicon or export weights for inference |
-| [English data guide](../experiments/london-1800-1875/looped_moe/ENGLISH_DATA.md) | Rebuild the English datasets, check splits and resume a run |
+| [Benchmarks](../benchmarks/README.md) | Completed V1 results and separate V1.5 and V2 runs |
+| [English data guide](../training/ENGLISH_DATA.md) | Rebuild the English datasets, check splits and resume a run |
 | [Source manifests](../data/manifests/) | Book IDs, archive lists, pinned revisions and file checksums |
 | [Download scripts](../scripts/) | Download the starter books and larger collections |
-| [London tokenizer](../experiments/london-1800-1875/v0.5/v0.5/tokenizer_london/) | Vocabulary and merge rules used by both presets |
+| [London tokenizer](../data/tokenizers/london/) | Vocabulary and merge rules used by both presets |
 | [Historical dataset citation](TimeCapsuleLLM.cff) | Original authorship and dataset links |
 
 ## Generated files
@@ -20,4 +21,4 @@ Checkpoints and reports live under `outputs/`. To resume a run, use the same tok
 
 ## Historical material
 
-The other version folders under [experiments](../experiments/), the original artwork in [assets](../assets/) and historical source lists came from [TimeCapsuleLLM](https://github.com/haykgrigo3/TimeCapsuleLLM). Version numbers there refer to that project. The proposed 1.2B model in the training reference has yet to be trained here.
+The [London tokenizer](../data/tokenizers/london/), [original artwork](../assets/) and historical source lists came from [TimeCapsuleLLM](https://github.com/haykgrigo3/TimeCapsuleLLM). Its earlier model versions and training runs are available upstream.

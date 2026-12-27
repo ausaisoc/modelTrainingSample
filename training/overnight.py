@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+ROOT = HERE.parent
 RUN = ROOT / "outputs/instruct-100m"
 BASE = ROOT / "outputs/check-100m"
 
