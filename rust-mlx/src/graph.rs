@@ -96,7 +96,7 @@ impl<'g> T<'g> {
         self.pair(c"mm", b, &[])
     }
     pub fn linear(self, w: Self) -> Self {
-        self.mm(w.t())
+        self.pair(c"linear", w, &[])
     }
     pub fn swap(self, i: i32, j: i32) -> Self {
         self.op(c"swap", &[i, j])

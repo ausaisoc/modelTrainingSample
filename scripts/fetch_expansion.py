@@ -25,16 +25,14 @@ def verify(path, row):
         return hashlib.file_digest(f, "sha256").hexdigest() == row["sha256"]
 
 
-def fetch(row):
-    dest = RAW / row["source"] / Path(row["file"]).name
+def fetch(row, root=RAW):
+    dest = root / row["source"] / Path(row["file"]).name
     dest.parent.mkdir(parents=True, exist_ok=True)
     if verify(dest, row):
         return
     url = row.get("url")
     if not url:
-        url = (
-            f"https://huggingface.co/datasets/{row['repo']}/resolve/{row['revision']}/{row['file']}"
-        )
+        url = f"https://huggingface.co/datasets/{row['repo']}/resolve/{row['revision']}/{row['file']}"
     tmp = dest.with_suffix(".part")
     for attempt in range(4):
         try:
@@ -44,12 +42,14 @@ def fetch(row):
                 start = 0
             check_space(dest.parent, row["bytes"] - start)
             headers = {"Range": f"bytes={start}-"} if start else {}
-            with requests.get(url, stream=True, headers=headers, timeout=(20, 120)) as res:
+            with requests.get(
+                url, stream=True, headers=headers, timeout=(20, 120)
+            ) as res:
                 if res.status_code not in (200, 206):
                     raise ValueError(f"HTTP {res.status_code}")
-                if res.status_code == 206 and not res.headers.get("Content-Range", "").startswith(
-                    f"bytes {start}-"
-                ):
+                if res.status_code == 206 and not res.headers.get(
+                    "Content-Range", ""
+                ).startswith(f"bytes {start}-"):
                     raise ValueError("Wrong resume offset")
                 with tmp.open("ab" if res.status_code == 206 else "wb") as f:
                     for block in res.iter_content(1024**2):

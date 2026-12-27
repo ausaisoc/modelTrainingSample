@@ -1,5 +1,6 @@
 """Stream English Wikipedia and Gutenberg into the existing uint16 trainer format."""
 
+import argparse
 import csv
 import gzip
 import hashlib
@@ -8,6 +9,7 @@ import re
 import zipfile
 from collections import Counter, defaultdict
 from contextlib import ExitStack
+from itertools import chain
 
 import numpy as np
 
@@ -25,7 +27,11 @@ NOTICE = re.compile(
 EXCLUDE = re.compile(r"(?i)^(?:list of |disambiguation|index of )|\(disambiguation\)$")
 
 
-def book_docs():
+V15_LOCK = ROOT / "data/manifests/v15_books.json"
+V15_DEST = ROOT / "data/processed/english_v15"
+
+
+def book_docs(extra=()):
     with (ROOT / "data/manifests/gutenberg_london.csv").open(encoding="utf-8") as f:
         original = list(csv.DictReader(f))
     seen = {r["id"] for r in original}
@@ -38,7 +44,7 @@ def book_docs():
                 row["title"],
                 (BOOKS / "train" / f"{key}.txt").read_text(encoding="utf-8"),
             )
-    for path in files("books"):
+    for path in chain(files("books"), extra):
         for item in records(path, 4):
             key = item["id"].split("-")[0]
             if not key.isdigit() or key in seen:
@@ -114,7 +120,10 @@ def groups(text):
     yield text
 
 
-def build(dest=DEST):
+def build(dest=None, *, v15=False):
+    if dest is None:
+        dest = V15_DEST if v15 else DEST
+    extra = files("books", V15_LOCK, ROOT / "data/raw/v15") if v15 else ()
     dest.mkdir(parents=True, exist_ok=True)
     check_space()
     tok = tokenizer()
@@ -157,7 +166,7 @@ def build(dest=DEST):
                 )
             pending.clear()
 
-        for book, docs in [(True, book_docs()), (False, wiki_docs())]:
+        for book, docs in [(True, book_docs(extra)), (False, wiki_docs())]:
             for i, (source, key, title, text) in enumerate(docs):
                 if i % (200 if book else 20000) == 0:
                     check_space()
@@ -188,6 +197,10 @@ def build(dest=DEST):
         if not counts or sum(counts.values()) * 2 != path.stat().st_size:
             raise ValueError(f"Inconsistent {split} stream")
         meta[split] = {"files": counts, "sha256": digest}
+    if v15:
+        meta["books_manifest_sha256"] = hashlib.sha256(V15_LOCK.read_bytes()).hexdigest()
+        if sum(meta["train"]["files"].values()) <= 2_000_000_000:
+            raise ValueError("Insufficient training targets. Add more English shards.")
     for name in (*totals, "documents"):
         (dest / f"{name}.tmp").replace(
             dest / (name + ".bin" if name != "documents" else "documents.jsonl.gz")
@@ -197,4 +210,6 @@ def build(dest=DEST):
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--v15", action="store_true")
+    build(v15=parser.parse_args().v15)

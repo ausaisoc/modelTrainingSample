@@ -1,5 +1,6 @@
 """Tests for expansion scripts. Install requirements-data.txt before running."""
 
+import json
 import unittest
 from importlib.util import find_spec
 
@@ -7,14 +8,27 @@ if not find_spec("fasttext") or not find_spec("pyarrow"):
     raise unittest.SkipTest("Install requirements-data.txt for data expansion tests") from None
 
 from english import english
-from expand_books import MARKERS, filter_prose, groups
+from expand_books import MARKERS, V15_LOCK, filter_prose, groups
 from expand_chat import accepted_language, fit_turns, normalize
 from instruct import IGNORE, conversation, encode
 from prepare import tokenizer
-from sources import RAW
+from sources import LOCK, RAW
 
 
 class CorpusTests(unittest.TestCase):
+    def test_v15_english_books(self):
+        old = {r["file"] for r in json.loads(LOCK.read_text()) if r["source"] == "books"}
+        extra = json.loads(V15_LOCK.read_text())
+        self.assertEqual(len(extra), 36)
+        self.assertEqual(len({r["sha256"] for r in extra}), len(extra))
+        for row in extra:
+            self.assertEqual(row["source"], "books")
+            self.assertEqual(row["repo"], "manu/project_gutenberg")
+            self.assertRegex(row["file"], r"^data/en-\d+-of-00052-[0-9a-f]+\.parquet$")
+            self.assertNotIn(row["file"], old)
+            self.assertRegex(row["sha256"], "^[0-9a-f]{64}$")
+            self.assertGreater(row["bytes"], 0)
+
     def test_strip_boundaries_and_lossless_chunks(self):
         raw = "Front\n***START OF THE PROJECT GUTENBERG EBOOK BOOK***\nDetails\n*** END OF THIS PROJECT GUTENBERG EBOOK BOOK ***\nFooter"
         self.assertEqual(MARKERS.split(raw)[1].strip(), "Details")

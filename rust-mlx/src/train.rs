@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
-    io::Write,
+    io::{Read, Write},
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -20,34 +20,49 @@ pub const TOKENIZER: &str = "3eaf8786d0e3de7a3f6f1cab4e431f97e3f48500c706110f17c
 pub struct Options {
     #[arg(long, value_enum)]
     pub size: Size,
-    #[arg(long, default_value = "data/processed/english_expanded")]
-    data: PathBuf,
     #[arg(long)]
-    run: PathBuf,
-    #[arg(long, default_value_t = 8)]
-    batch: usize,
+    pub data: Option<PathBuf>,
+    #[arg(long)]
+    pub run: PathBuf,
+    #[arg(long)]
+    pub batch: Option<usize>,
+    #[command(flatten)]
+    pub v15: crate::v15::Settings,
     #[arg(long, default_value_t = 42)]
-    seed: u64,
+    pub seed: u64,
     #[arg(long, default_value_t = 500)]
-    interval: usize,
+    pub interval: usize,
     /// Absolute step to stop at without shortening the schedule.
     #[arg(long)]
-    stop_after: Option<usize>,
+    pub stop_after: Option<usize>,
     #[arg(long)]
-    resume: bool,
+    pub resume: bool,
 }
 pub fn read(path: &Path, split: &str, meta: &Value) -> Result<Vec<u16>> {
-    let data = fs::read(path.join(format!("{split}.bin")))?;
+    let mut file = File::open(path.join(format!("{split}.bin")))?;
+    let mut left = usize::try_from(file.metadata()?.len())?;
+    ensure!(left.is_multiple_of(2), "odd byte length for {split}");
+    let mut ids = Vec::with_capacity(left / 2);
+    let mut hash = Sha256::new();
+    let mut block = vec![0; 4 * 1024 * 1024];
+    while left > 0 {
+        let n = left.min(block.len());
+        file.read_exact(&mut block[..n])?;
+        hash.update(&block[..n]);
+        ids.extend(
+            block[..n]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .copied()
+                .map(u16::from_le_bytes),
+        );
+        left -= n;
+    }
     ensure!(
-        data.len() % 2 == 0 && format!("{:x}", Sha256::digest(&data)) == meta[split]["sha256"],
+        format!("{:x}", hash.finalize()) == meta[split]["sha256"],
         "corrupt {split} data"
     );
-    let ids: Vec<_> = data
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|s| u16::from_le_bytes([s[0], s[1]]))
-        .collect();
     ensure!(
         ids.len() > LENGTH && ids.iter().all(|x| i32::from(*x) < VOCAB),
         "invalid {split} stream"
@@ -55,12 +70,15 @@ pub fn read(path: &Path, split: &str, meta: &Value) -> Result<Vec<u16>> {
     Ok(ids)
 }
 pub fn batch(ids: &[u16], indices: &[usize]) -> (Vec<i32>, Vec<i32>) {
-    let mut x = Vec::with_capacity(indices.len() * LENGTH);
-    let mut y = Vec::with_capacity(indices.len() * LENGTH);
+    batch_at(ids, indices, LENGTH)
+}
+pub fn batch_at(ids: &[u16], indices: &[usize], length: usize) -> (Vec<i32>, Vec<i32>) {
+    let mut x = Vec::with_capacity(indices.len() * length);
+    let mut y = Vec::with_capacity(indices.len() * length);
     for &i in indices {
-        let j = i * LENGTH;
-        x.extend(ids[j..j + LENGTH].iter().copied().map(i32::from));
-        y.extend(ids[j + 1..=j + LENGTH].iter().copied().map(i32::from));
+        let j = i * length;
+        x.extend(ids[j..j + length].iter().copied().map(i32::from));
+        y.extend(ids[j + 1..=j + length].iter().copied().map(i32::from));
     }
     (x, y)
 }
@@ -89,7 +107,17 @@ pub fn evaluate(model: &mut Engine, data: &[u16], b: usize) -> Result<f32> {
     Ok(ce)
 }
 pub fn run(o: Options) -> Result<()> {
-    let b = o.batch;
+    if o.size == Size::V15 {
+        return crate::v15::run(o);
+    }
+    ensure!(
+        o.v15 == Default::default(),
+        "V1.5 training flags require --size v15"
+    );
+    let b = o.batch.unwrap_or(8);
+    let data = o
+        .data
+        .unwrap_or_else(|| "data/processed/english_expanded".into());
     ensure!(
         b > 0 && WINDOWS.is_multiple_of(b) && o.interval > 0,
         "batch must divide 8 and interval must be positive"
@@ -102,10 +130,10 @@ pub fn run(o: Options) -> Result<()> {
         path.exists() == o.resume,
         "Use --resume with an existing checkpoint or choose a new run"
     );
-    let meta: Value = serde_json::from_slice(&fs::read(o.data.join("metadata.json"))?)?;
+    let meta: Value = serde_json::from_slice(&fs::read(data.join("metadata.json"))?)?;
     ensure!(meta["tokenizer"] == TOKENIZER, "unexpected tokenizer");
-    let ids = read(&o.data, "train", &meta)?;
-    let val = read(&o.data, "val", &meta)?;
+    let ids = read(&data, "train", &meta)?;
+    let val = read(&data, "val", &meta)?;
     let n = (ids.len() - 1) / LENGTH;
     ensure!(n >= WINDOWS);
     let total = n.div_ceil(WINDOWS);

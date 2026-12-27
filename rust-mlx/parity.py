@@ -13,9 +13,9 @@ sys.path.insert(0, str(ROOT / "experiments/london-1800-1875/looped_moe"))
 from model import Config, LoopedLM
 
 
-def pack(state):
+def pack(state, layers=8):
     result = dict(state)
-    for i in range(8):
+    for i in range(layers):
         for proj in ("up", "down"):
             prefix = f"layers.{i}.moe.experts"
             result[f"{prefix}.{proj}.weight"] = torch.stack(
@@ -24,9 +24,9 @@ def pack(state):
     return result
 
 
-def unpack(state):
+def unpack(state, layers=8):
     result = {k: v for k, v in state.items() if not k.startswith("adam_")}
-    for i in range(8):
+    for i in range(layers):
         for proj in ("up", "down"):
             prefix = f"layers.{i}.moe.experts"
             for j, matrix in enumerate(result.pop(f"{prefix}.{proj}.weight")):
@@ -36,28 +36,34 @@ def unpack(state):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--size", choices=["small", "full"], default="small")
+    parser.add_argument("--size", choices=["small", "full", "v15"], default="small")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--out", type=Path, default=ROOT / ".build/reference")
     args = parser.parse_args()
     args.out.mkdir(exist_ok=True, parents=True)
     torch.manual_seed(42)
-    model = LoopedLM(
-        Config(width=128, hidden=96) if args.size == "small" else Config()
-    ).eval()
+    config = {
+        "small": Config(width=128, hidden=96),
+        "full": Config(),
+        "v15": Config(width=768, hidden=1056, layers=12, context=1024),
+    }[args.size]
+    model = LoopedLM(config).eval()
     if args.checkpoint:
         if args.checkpoint.suffix == ".safetensors":
             from safetensors.torch import load_file
 
-            model.load_state_dict(unpack(load_file(args.checkpoint)))
+            model.load_state_dict(unpack(load_file(args.checkpoint), config.layers))
         else:
             model.load_state_dict(
                 torch.load(
                     args.checkpoint, weights_only=True, map_location="cpu", mmap=True
                 )["model"]
             )
-    save_file(pack(model.state_dict()), args.out / "model.safetensors")
+    save_file(pack(model.state_dict(), config.layers), args.out / "model.safetensors")
     ids = torch.randint(0, 50000, (1, 161))
+    if args.size == "v15":
+        # This reference has one document and no packed boundary.
+        ids[ids == 2] = 3
     logits, aux = model(ids[:, :-1])
     loss = torch.nn.functional.cross_entropy(logits[0], ids[0, 1:])
     (loss + aux * 0.01).backward()

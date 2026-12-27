@@ -19,11 +19,11 @@ def check_space():
         raise OSError("Less than 6 GiB free. Move data/raw or data/processed to a larger disk.")
 
 
-def files(source):
-    for entry in json.loads(LOCK.read_text()):
+def files(source, lock=LOCK, raw=RAW):
+    for entry in json.loads(lock.read_text()):
         if entry["source"] != source:
             continue
-        path = RAW / source / Path(entry["file"]).name
+        path = raw / source / Path(entry["file"]).name
         with path.open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() != entry["sha256"]:
                 raise ValueError(f"Corrupt {path}")

@@ -1,10 +1,12 @@
 // MLX C++ API boundary. The Rust side owns the tensor program and run policy.
 #include <algorithm>
 #include <cmath>
+#include <mlx/distributed/ops.h>
 #include <mlx/mlx.h>
 #include <numeric>
 #include <stdexcept>
 #include <string_view>
+#include <unordered_map>
 using namespace mlx::core;
 using Arrays = std::vector<array>;
 
@@ -18,7 +20,8 @@ struct State {
   std::vector<std::string> names;
   SafetensorsLoad loaded;
   int step = 0;
-  bool decode = false;
+  bool decode = false, mixed = false, recompute = false;
+  std::optional<distributed::Group> group;
 };
 
 static thread_local std::string failure;
@@ -41,7 +44,7 @@ static Shape dims(const int32_t *d) {
 }
 
 static array op(const Op &o, const Arrays &v, const Arrays &w,
-                const array &input, int last, bool masked) {
+                const array &input, int last, bool masked, bool mixed) {
   std::string_view tag(o.tag);
   auto d = o.d;
   if (tag == "param")
@@ -66,6 +69,12 @@ static array op(const Op &o, const Arrays &v, const Arrays &w,
     return x * y;
   if (tag == "div")
     return x / y;
+  if (tag == "linear") {
+    if (mixed)
+      return astype(matmul(astype(x, bfloat16), transpose(astype(y, bfloat16))),
+                    float32);
+    return matmul(x, transpose(y));
+  }
   if (tag == "mm")
     return matmul(x, y);
   if (tag == "view")
@@ -132,11 +141,108 @@ static array op(const Op &o, const Arrays &v, const Arrays &w,
     return take(x, y, 0);
   if (tag == "gather")
     return take_along_axis(x, y, -1);
-  if (tag == "routed")
-    return gather_mm(x, swapaxes(y, -1, -2), std::nullopt, v.at(o.z), true);
+  if (tag == "inverse")
+    return stop_gradient(
+        put_along_axis(zeros_like(x), x, arange(int(x.size()), uint32), 0));
+  if (tag == "routed") {
+    auto dtype = mixed ? bfloat16 : float32;
+    return astype(gather_mm(astype(x, dtype),
+                            swapaxes(astype(y, dtype), -1, -2), std::nullopt,
+                            v.at(o.z), true),
+                  float32);
+  }
+  if (tag == "begin_layer" || tag == "end_layer")
+    return x;
   if (tag == "last")
     return take(x, array(last), 1);
   throw std::runtime_error("unknown MLX op " + std::string(tag));
+}
+
+// Rematerialise one layer. Only the incoming streams, auxiliary loss and
+// this layer's parameters need derivatives. Document masks are constants.
+static size_t layer(const Op *ops, size_t start, size_t n, Arrays &v,
+                    const Arrays &w, const array &input, bool masked,
+                    bool mixed) {
+  size_t end = start + 1;
+  while (end < n && std::string_view(ops[end].tag) != "end_layer")
+    ++end;
+  if (end == n)
+    throw std::runtime_error("unterminated layer");
+  const auto &in = ops[start];
+  Arrays args{v.at(in.x), v.at(in.y)};
+  std::unordered_map<int, int> slots{{in.x, 0}, {in.y, 1}};
+  Arrays prefix{input, input};
+  // Compact external references so the backward closure never captures v.
+  const int first = int(start + 1);
+  for (size_t i = start + 1; i < end; ++i)
+    for (int id : {ops[i].x, ops[i].y, ops[i].z})
+      if (id < first && !slots.contains(id)) {
+        slots[id] = int(prefix.size());
+        prefix.push_back(v.at(id));
+      }
+  auto index = [&](int id) {
+    return id < first ? slots.at(id) : int(prefix.size()) + id - first;
+  };
+  std::vector<Op> program(ops + first, ops + end);
+  for (auto &o : program) {
+    o.x = index(o.x);
+    o.y = index(o.y);
+    o.z = index(o.z);
+    if (std::string_view(o.tag) == "param") {
+      args.push_back(w.at(o.d[0]));
+      o.d[0] = int(args.size() - 1);
+    }
+  }
+  int x = index(ops[end].x), y = index(ops[end].y);
+  auto run = [program = std::move(program), prefix = std::move(prefix), input,
+              x, y, masked, mixed](const Arrays &a) {
+    Arrays local = prefix;
+    local.reserve(local.size() + program.size());
+    local[0] = a[0];
+    local[1] = a[1];
+    for (auto &o : program)
+      local.push_back(op(o, local, a, input, -1, masked, mixed));
+    return Arrays{local.at(x), local.at(y)};
+  };
+  auto result = checkpoint(std::move(run))(args);
+  v.resize(end + 1, input);
+  v.at(ops[end].x) = result.at(0);
+  v.at(ops[end].y) = result.at(1);
+  return end;
+}
+
+// Coalesce small tensors in parameter order, after local accumulation and
+// before clipping. Large matrices travel alone without an extra concatenate.
+static void reduce_tensors(State *s, Arrays &tensors, bool broadcast) {
+  if (!s->group)
+    return;
+  for (size_t begin = 0; begin < tensors.size();) {
+    Arrays parts;
+    size_t end = begin, bytes = 0;
+    while (end < tensors.size()) {
+      auto &g = tensors[end];
+      if (end > begin && bytes + g.nbytes() > (32u << 20))
+        break;
+      bytes += g.nbytes();
+      parts.push_back(reshape(g, {-1}));
+      ++end;
+    }
+    auto flat = parts.size() == 1 ? parts[0] : concatenate(parts, 0);
+    if (broadcast && s->group->rank() != 0)
+      flat = zeros_like(flat);
+    auto reduced = distributed::all_sum(flat, s->group);
+    if (!broadcast)
+      reduced = reduced / float(s->group->size());
+    eval(reduced);
+    int offset = 0;
+    for (size_t i = begin; i < end; ++i) {
+      auto &g = tensors[i];
+      int next = offset + int(g.size());
+      g = reshape(slice(reduced, {offset}, {next}), g.shape());
+      offset = next;
+    }
+    begin = end;
+  }
 }
 
 extern "C" {
@@ -163,6 +269,50 @@ const char *open_model(State **ptr, uint64_t seed, const char *file,
     }
     *step = s->step;
     *ptr = s.release();
+  }
+  END;
+}
+const char *configure(State *s, bool mixed, bool recompute, const char *backend,
+                      int *rank, int *world) {
+  TRY {
+    s->mixed = mixed;
+    s->recompute = recompute;
+    if (*backend) {
+      s->group = distributed::init(true, backend);
+      *rank = s->group->rank();
+      *world = s->group->size();
+      if (*world < 2)
+        throw std::runtime_error("distributed mode requires multiple workers");
+    }
+  }
+  END;
+}
+const char *agree(State *s, const int32_t *digest) {
+  TRY {
+    if (s->group) {
+      auto local = array(digest, {32}, int32);
+      auto peers = distributed::all_gather(local, s->group);
+      if (!all(equal(reshape(peers, {-1, 32}), local)).item<bool>())
+        throw std::runtime_error(
+            "workers disagree on recipe, checkpoint or step");
+    }
+  }
+  END;
+}
+// Reproduce rank zero's initial weights even across different GPU generations.
+const char *broadcast_initial(State *s) {
+  TRY { reduce_tensors(s, s->w, true); }
+  END;
+}
+const char *mean_metrics(State *s, float *metrics) {
+  TRY {
+    if (s->group) {
+      auto values =
+          distributed::all_sum(array(metrics, {2}, float32), s->group) /
+          float(s->group->size());
+      eval(values);
+      std::copy_n(values.data<float>(), 2, metrics);
+    }
   }
   END;
 }
@@ -236,7 +386,11 @@ const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
       Arrays v;
       v.reserve(n);
       for (size_t i = 0; i + 1 < n; ++i) {
-        v.push_back(op(ops[i], v, w, input, last, masked));
+        if (s->recompute && scale > 0 &&
+            std::string_view(ops[i].tag) == "begin_layer")
+          i = layer(ops, i, n, v, w, input, masked, s->mixed);
+        else
+          v.push_back(op(ops[i], v, w, input, last, masked, s->mixed));
       }
       auto &result = ops[n - 1];
       auto logits = v.at(result.x);
@@ -286,6 +440,10 @@ const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
 }
 const char *update(State *s, float lr, bool protect_embedding, float *stats) {
   TRY {
+    if (s->grad.empty() && s->group)
+      for (auto &w : s->w)
+        s->grad.push_back(zeros_like(w));
+    reduce_tensors(s, s->grad, false);
     Arrays squares;
     for (auto &g : s->grad)
       squares.push_back(sum(square(g)));

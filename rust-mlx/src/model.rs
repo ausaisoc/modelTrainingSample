@@ -1,4 +1,4 @@
-//! The London LoopedLM, using FP32 and packed expert matrices. No token is dropped.
+//! The London LoopedLM, using packed expert matrices. No token is dropped.
 use crate::graph::{Graph, T};
 
 pub const VOCAB: i32 = 50_000;
@@ -7,7 +7,6 @@ const HEADS: i32 = 8;
 const KV: i32 = 2;
 const EXPERTS: i32 = 8;
 const CHUNK: i32 = 32;
-const LAYERS: i32 = 8;
 const PASSES: i32 = 2;
 const STD: f32 = 0.02;
 
@@ -21,10 +20,26 @@ pub enum Size {
     Isolated,
     /// Document isolation and full causal attention in the last block of each pass.
     Hybrid,
+    /// Twelve shared blocks and document isolation for the 350M run.
+    V15,
 }
 impl Size {
+    pub fn context(self) -> i32 {
+        if self == Self::V15 {
+            1024
+        } else {
+            CONTEXT
+        }
+    }
+    fn layers(self) -> i32 {
+        if self == Self::V15 {
+            12
+        } else {
+            8
+        }
+    }
     pub fn isolated(self) -> bool {
-        matches!(self, Self::Isolated | Self::Hybrid)
+        matches!(self, Self::Isolated | Self::Hybrid | Self::V15)
     }
 }
 struct Boundaries<'g> {
@@ -63,11 +78,13 @@ pub struct Model<'g> {
     h: i32,
     docs: Option<Boundaries<'g>>,
     hybrid: bool,
+    layers: i32,
 }
 impl<'g> Model<'g> {
     pub fn new(g: &'g Graph, size: Size, b: i32, t: i32) -> Self {
-        assert!(b > 0 && t > 0 && t <= CONTEXT && t % CHUNK == 0);
+        assert!(b > 0 && t > 0 && t <= size.context() && t % CHUNK == 0);
         let (d, f) = match size {
+            Size::V15 => (768, 1056),
             Size::Small => (128, 96),
             Size::Full | Size::Isolated | Size::Hybrid => (512, 544),
         };
@@ -79,6 +96,7 @@ impl<'g> Model<'g> {
             f,
             h: d / HEADS,
             docs: size.isolated().then(|| Boundaries::new(g, b, t)),
+            layers: size.layers(),
             hybrid: matches!(size, Size::Hybrid),
         }
     }
@@ -86,7 +104,7 @@ impl<'g> Model<'g> {
         let s = if shape.len() == 1 {
             0.
         } else if name.ends_with("mix.out") || name.ends_with("shared.down") {
-            STD / ((2 * LAYERS * PASSES) as f32).sqrt()
+            STD / ((2 * self.layers * PASSES) as f32).sqrt()
         } else {
             STD
         };
@@ -154,24 +172,30 @@ impl<'g> Model<'g> {
         let write = inv * beta.t();
         let read = q.mm(k.t()) * decay;
         let mut state = self.g.zeros(&[b, HEADS, 1, h, h]);
-        let mut result = None;
+        let mut chunks = Vec::with_capacity(n as usize);
         for i in 0..n {
             let part = |a: T<'g>| a.slice(2, i, 1);
             let k_i = part(k);
             let e = part(step);
             let delta = part(write).mm(part(v) - e * k_i.mm(state));
             let y = e * part(q).mm(state) + part(read).mm(delta);
-            result = Some(match result {
-                Some(prev) => T::cat(prev, y, 2),
-                None => y,
-            });
+            chunks.push(y);
             if i + 1 < n {
                 state = e.slice(-2, c - 1, 1) * state
                     + k_i.t().mm(part(decay).slice(-2, c - 1, 1).t() * delta);
             }
         }
-        let y = result
-            .unwrap()
+        // Avoid copying the entire prefix at every recurrent step.
+        while chunks.len() > 1 {
+            chunks = chunks
+                .chunks(2)
+                .map(|pair| match pair {
+                    [a, b] => a.cat(*b, 2),
+                    _ => pair[0],
+                })
+                .collect();
+        }
+        let y = chunks[0]
             .rms(self.w(&format!("{p}.norm"), &[h]))
             .view(&[b, HEADS, t, h])
             .swap(1, 2)
@@ -248,7 +272,7 @@ impl<'g> Model<'g> {
         let (d, f, n) = (self.d, self.f, self.b * self.t);
         let flat = x.view(&[n, d]);
         let probs = flat
-            .linear(self.w(&format!("{p}.router"), &[EXPERTS, d]))
+            .mm(self.w(&format!("{p}.router"), &[EXPERTS, d]).t())
             .softmax();
         let ids = probs.scale(-1.).order().slice(-1, 0, 2);
         let w = probs.pair(c"gather", ids, &[]);
@@ -267,7 +291,7 @@ impl<'g> Model<'g> {
         let down = self.w(&format!("{p}.experts.down"), &[EXPERTS, d, f]);
         let mix = glu(rows.routed(up, sorted))
             .routed(down, sorted)
-            .take(order.order())
+            .take(order.op(c"inverse", &[]))
             .view(&[n, 2, d]);
         let routed = (mix * weights.view(&[n, 2, 1]))
             .sum(1)
@@ -288,12 +312,13 @@ impl<'g> Model<'g> {
             .op(c"repeat", &[4, 2]);
         let mut aux = self.g.constant(0.);
         for _ in 0..PASSES {
-            for i in 0..LAYERS {
+            for i in 0..self.layers {
+                s.pair(c"begin_layer", aux, &[]);
                 let prefix = format!("layers.{i}");
                 let x = self.read(s, &format!("{prefix}.read1"));
                 let mix = format!("{prefix}.mix");
                 let y = if i % 4 == 3 {
-                    self.attention(x, &mix, self.hybrid && i == LAYERS - 1)
+                    self.attention(x, &mix, self.hybrid && i == self.layers - 1)
                 } else {
                     self.delta(x, &mix)
                 };
@@ -304,6 +329,7 @@ impl<'g> Model<'g> {
                 );
                 aux = aux + loss;
                 s = self.write(s, y, &format!("{prefix}.write2"));
+                s.pair(c"end_layer", aux, &[]);
             }
         }
         let mut x = self.read(s, "read").rms(self.w("norm", &[d]));
@@ -311,7 +337,11 @@ impl<'g> Model<'g> {
             x = x.op(c"last", &[]);
         }
         let logits = x.linear(emb);
-        logits.pair(c"output", aux.scale(1. / (LAYERS * PASSES) as f32), &[]);
+        logits.pair(
+            c"output",
+            aux.scale(1. / (self.layers * PASSES) as f32),
+            &[],
+        );
     }
 }
 
@@ -322,6 +352,7 @@ mod tests {
     #[test]
     fn shared_parameters_and_decode_layout() {
         for (size, total) in [
+            (Size::V15, 349_682_592),
             (Size::Small, 9_992_608),
             (Size::Full, 100_279_936),
             (Size::Isolated, 100_279_936),
@@ -341,14 +372,14 @@ mod tests {
                     .iter()
                     .filter(|s| s.ends_with("moe.router.weight"))
                     .count(),
-                8
+                size.layers() as usize
             );
             assert_eq!(
                 names
                     .iter()
                     .filter(|s| s.ends_with("mix.index.weight"))
                     .count(),
-                2
+                size.layers() as usize / 4
             );
         }
     }

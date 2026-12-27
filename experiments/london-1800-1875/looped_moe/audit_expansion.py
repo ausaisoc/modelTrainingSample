@@ -1,12 +1,15 @@
 """Read back both English datasets and check split boundaries, sizes, and label masks."""
 
+import argparse
 import gzip
+import hashlib
 import json
 import random
 from collections import Counter
 
 from english import english
 from expand_books import DEST as PRETRAIN
+from expand_books import V15_DEST, V15_LOCK
 from expand_chat import DEST as CHAT
 from instruct import EOS, IGNORE
 from posttrain import read_split, tensors
@@ -14,14 +17,17 @@ from prepare import tokenizer
 from train import load_data
 
 
-def audit_pretrain():
-    meta, train, val = load_data(PRETRAIN)
+def audit_pretrain(root=PRETRAIN):
+    meta, train, val = load_data(root)
+    if root == V15_DEST:
+        assert len(train) > 2_000_000_000, "Training budget exceeds available targets"
+        assert hashlib.sha256(V15_LOCK.read_bytes()).hexdigest() == meta["books_manifest_sha256"]
     offsets, counts = Counter(), Counter()
     seen = set()
     tok = tokenizer()
     rng = random.Random(42)
     samples = []
-    with gzip.open(PRETRAIN / "documents.jsonl.gz", "rt", encoding="utf-8") as f:
+    with gzip.open(root / "documents.jsonl.gz", "rt", encoding="utf-8") as f:
         for line in f:
             item = json.loads(line)
             split = item["split"]
@@ -35,14 +41,10 @@ def audit_pretrain():
             counts[split, item["source"]] += 1
             # Verify language after tokenization on a reproducible sample of stored passages.
             if item["source"] in ("original", "gutenberg") or rng.randrange(100) == 0:
-                ids = stream[
-                    item["start"] : min(offsets[split] - 1, item["start"] + 2048)
-                ]
+                ids = stream[item["start"] : min(offsets[split] - 1, item["start"] + 2048)]
                 first = tok.decode(ids.tolist()).split("\n\n", 1)[0]
                 samples.append(first)
-    assert samples and all(english(samples)), (
-        "Review language in decoded pretraining data"
-    )
+    assert samples and all(english(samples)), "Review language in decoded pretraining data"
     print(len(samples), "decoded opening passages passed English screening", flush=True)
     for split, stream in [("train", train), ("val", val)]:
         assert offsets[split] == len(stream)
@@ -84,5 +86,10 @@ def audit_chat():
 
 
 if __name__ == "__main__":
-    audit_chat()
-    audit_pretrain()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--v15", action="store_true")
+    if parser.parse_args().v15:
+        audit_pretrain(V15_DEST)
+    else:
+        audit_chat()
+        audit_pretrain()

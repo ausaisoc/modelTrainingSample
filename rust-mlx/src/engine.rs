@@ -21,6 +21,17 @@ extern "C" {
         decode: bool,
     ) -> Error;
     fn parameter(s: Handle, name: *const c_char, shape: *const i32, init: f32) -> Error;
+    fn configure(
+        s: Handle,
+        mixed: bool,
+        recompute: bool,
+        backend: *const c_char,
+        rank: *mut i32,
+        world: *mut i32,
+    ) -> Error;
+    fn agree(s: Handle, digest: *const i32) -> Error;
+    fn broadcast_initial(s: Handle) -> Error;
+    fn mean_metrics(s: Handle, metrics: *mut f32) -> Error;
     fn ready(s: Handle) -> Error;
     fn close_model(s: Handle);
     fn save_weights(s: Handle, path: *const c_char, config: *const c_char) -> Error;
@@ -110,6 +121,58 @@ impl Engine {
             check(ready(handle))?;
         }
         Ok(engine)
+    }
+    pub fn context(&self) -> i32 {
+        self.time
+    }
+    pub fn configure(
+        &mut self,
+        mixed: bool,
+        recompute: bool,
+        backend: &str,
+    ) -> Result<(usize, usize)> {
+        let backend = CString::new(backend)?;
+        let (mut rank, mut world) = (0, 1);
+        unsafe {
+            check(configure(
+                self.handle,
+                mixed,
+                recompute,
+                backend.as_ptr(),
+                &mut rank,
+                &mut world,
+            ))?;
+        }
+        ensure!(rank >= 0 && rank < world);
+        Ok((rank as usize, world as usize))
+    }
+    pub fn agree(&self, digest: [u8; 32]) -> Result<()> {
+        unsafe { check(agree(self.handle, digest.map(i32::from).as_ptr())) }
+    }
+    pub fn broadcast_initial(&mut self) -> Result<()> {
+        ensure!(self.step == 0 && !self.decode);
+        unsafe { check(broadcast_initial(self.handle)) }
+    }
+    pub fn mean_metrics(&self, mut values: [f32; 2]) -> Result<[f32; 2]> {
+        unsafe {
+            check(mean_metrics(self.handle, values.as_mut_ptr()))?;
+        }
+        Ok(values)
+    }
+    pub fn reshape(&mut self, size: Size, batch: i32, time: i32) -> Result<()> {
+        if self.batch == batch && self.time == time {
+            return Ok(());
+        }
+        let graph = Graph::default();
+        Model::new(&graph, size, batch, time).build(self.decode);
+        ensure!(
+            *graph.weights.borrow() == *self.program.weights.borrow(),
+            "reshape changed model parameters"
+        );
+        self.program = graph;
+        self.batch = batch;
+        self.time = time;
+        Ok(())
     }
     pub fn save_weights(&self, path: &str, config: &str) -> Result<()> {
         let (p, c) = (CString::new(path)?, CString::new(config)?);

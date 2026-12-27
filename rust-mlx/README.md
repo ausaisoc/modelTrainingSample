@@ -2,6 +2,8 @@
 
 The Rust trainer reads the same [English data](../experiments/london-1800-1875/looped_moe/ENGLISH_DATA.md) as the PyTorch experiment. Rust builds the graph and selects each training batch. The scorer and decoder share the London tokenizer. [bridge.cpp](bridge.cpp) maps graph operations to the MLX C++ API, computes gradients and AdamW updates and reads and writes SafeTensors. Metal is required. The build compiles MLX and its Metal kernels locally with CUDA and Python bindings disabled.
 
+For the 350M model and two billion training targets, see [V1.5 on Apple silicon](V15.md).
+
 ## Build and test
 
 Start in the repository root on an Apple silicon Mac. Install Git and CMake, stable Rust 1.99 or later, and Xcode with the Metal toolchain. The first build downloads sources. If Xcode is missing its Metal compiler, install it with `xcodebuild -downloadComponent MetalToolchain`.

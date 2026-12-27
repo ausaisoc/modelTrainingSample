@@ -84,7 +84,12 @@ fn from_checkpoint(meta: &Value) -> Result<Config> {
         (&recipe["size"], &recipe["chat"])
     } else {
         ensure!(
-            recipe["length"] == CONTEXT && recipe["precision"] == "fp32",
+            if recipe["model"] == "V15" {
+                recipe["length"] == Size::V15.context()
+                    && (recipe["precision"] == "bf16" || recipe["precision"] == "fp32")
+            } else {
+                recipe["length"] == CONTEXT && recipe["precision"] == "fp32"
+            },
             "unsupported base recipe"
         );
         (&recipe["model"], &recipe["data"])
@@ -93,12 +98,13 @@ fn from_checkpoint(meta: &Value) -> Result<Config> {
         data["tokenizer"] == TOKENIZER,
         "unexpected checkpoint tokenizer"
     );
+    let size: Size = serde_json::from_value(size.clone())?;
     Ok(Config {
         version: 1,
-        size: serde_json::from_value(size.clone())?,
+        size,
         chat,
         step,
-        context: CONTEXT,
+        context: size.context(),
         vocab_size: VOCAB,
         tokenizer_sha256: TOKENIZER.into(),
     })
@@ -110,7 +116,7 @@ pub fn load(dir: &Path) -> Result<(Config, PathBuf)> {
     ensure!(
         c.version == 1
             && c.step > 0
-            && c.context == CONTEXT
+            && c.context == c.size.context()
             && c.vocab_size == VOCAB
             && c.tokenizer_sha256 == TOKENIZER,
         "incompatible inference bundle"
@@ -227,6 +233,17 @@ mod tests {
             meta["step"] = json!("101");
             assert!(from_checkpoint(&meta).is_err());
         }
+    }
+
+    #[test]
+    fn v15_context_and_precision() {
+        let mut recipe = json!({"version":1,"steps":2,"model":"V15","length":1024,"precision":"bf16","data":{"tokenizer":TOKENIZER}});
+        let config = |r: &Value| from_checkpoint(&json!({"step":"2","recipe":r.to_string()}));
+        assert_eq!(config(&recipe).unwrap().context, 1024);
+        recipe["length"] = json!(512);
+        assert!(config(&recipe).is_err());
+        recipe["model"] = json!("Full");
+        assert!(config(&recipe).is_err());
     }
 
     #[test]

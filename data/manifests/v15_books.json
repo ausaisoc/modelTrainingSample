@@ -1,0 +1,290 @@
+[
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00027-of-00052-9d8bfd7843e9718f.parquet",
+    "bytes": 277025300,
+    "sha256": "70979260b3026b596ed4a34fd02e0f0f0f7703e27471cbca8ef30cb017451e7c"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00024-of-00052-fb2f9a960ee8c75e.parquet",
+    "bytes": 220788287,
+    "sha256": "cb2455734749acf1d9e48be65b38bf505d0551871066d6a2a32b9e826a52047b"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00020-of-00052-31ef1cece5305678.parquet",
+    "bytes": 243691424,
+    "sha256": "c2b22ec1bd10b3d7528022f9ce93df0c74b9d0bfd1a941d3b764922d848dec01"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00012-of-00052-2de5b14941be3266.parquet",
+    "bytes": 200551535,
+    "sha256": "f5307e5d0e453ec93576ca2dbf2110df1c6847b043ccd0930c097647a1c07044"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00005-of-00052-2a13fc98474cabed.parquet",
+    "bytes": 276717928,
+    "sha256": "0d5d116f4e27f18a9465acc7bee014b6335725dba2783db730dda5126acc34c5"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00047-of-00052-b53a9aba6fd08df1.parquet",
+    "bytes": 220051546,
+    "sha256": "b95b1f13d898d92a90ebec1cdf4694b10405445b4888a58ca072d72b678e9e47"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00028-of-00052-2e237a8d8b810dec.parquet",
+    "bytes": 208595330,
+    "sha256": "5a5601e802119554c5f1f0f5f9c6b13ad955bc7bb0e3d33d883d810959683248"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00010-of-00052-2226b3722aa696eb.parquet",
+    "bytes": 276163707,
+    "sha256": "a59b4b3f3bda1f5fe60d4ca1952906bed1a0c33dcb6853ccae75464c1c784265"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00031-of-00052-e7f5d815a26b08d0.parquet",
+    "bytes": 232360000,
+    "sha256": "5085e7fb1b28aadb088330862434b594cd206359dfba67513050970e5169c915"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00017-of-00052-c37121d3035604a6.parquet",
+    "bytes": 196232774,
+    "sha256": "8a6b892c978d9ece230e85d9487dd40e2874c6065a7ce638e2e54cfb997076aa"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00033-of-00052-4c525b2c5bfc7b3f.parquet",
+    "bytes": 277075636,
+    "sha256": "8bf787d284fd5502f474962c8c7974e3eedb576c87b665ff793271bcf5fde7a7"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00022-of-00052-061a44c5aeff4f98.parquet",
+    "bytes": 296947323,
+    "sha256": "4299941898ccd8e5c0049186ded8005fc211b321f22348c201e58fdaa7516567"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00013-of-00052-a66a5e317603bb21.parquet",
+    "bytes": 234142773,
+    "sha256": "c854e603c6b22e7f8aa5b2002e4abf4fd9e78c81d636cd9b503227cc5fb691e7"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00004-of-00052-a2f24c4fe858fe0f.parquet",
+    "bytes": 267836632,
+    "sha256": "52db4e707c3229790faa610a46717f3f8dd7a1f8121a8d464e0c86401fad4ae3"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00041-of-00052-6f04cd012627fa08.parquet",
+    "bytes": 209658714,
+    "sha256": "f71a439c36b76a615f96ccf3a1351c811b1732c2d35f8120a8d925a91c7accda"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00040-of-00052-5f304ed689a13135.parquet",
+    "bytes": 197362738,
+    "sha256": "082aac4e0bae527365aff57db5c24edfcbaff2852695989b9f429eacc7868b3a"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00011-of-00052-6c9ae05ed451701f.parquet",
+    "bytes": 318525986,
+    "sha256": "010e873a1230c1646fbbfa8211530d76082a20469d66aff0bf1b0ce8f5459513"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00025-of-00052-9c00570871767dea.parquet",
+    "bytes": 228011306,
+    "sha256": "9ae99f5064588465198188f2d29034edf94bd9d2f668c4affaa320f828f2a6f5"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00037-of-00052-80239e718491affb.parquet",
+    "bytes": 248251811,
+    "sha256": "70ec63a7d2c2d7a063bbaa12a8400cfbeccc998a5fd3dcece58adc6f637ebf3e"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00001-of-00052-5c2b3fd5e60f0124.parquet",
+    "bytes": 209225030,
+    "sha256": "efd10760ff247e6c03d090c682007d26c55ba86dd9bc6c3607ff717b749afae6"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00045-of-00052-bbb08eac7b16b553.parquet",
+    "bytes": 184675064,
+    "sha256": "b38ffd84bf679f43ee37ec48a5c9ec404198bcab8cf01f60bb6400c3afd39d8a"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00019-of-00052-05068b06d8a4ffb7.parquet",
+    "bytes": 234648030,
+    "sha256": "41c8edf43138b684140414f55009e316473ef4b544a3300fcd3d711b826ce12c"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00035-of-00052-617bd55ce8eaaf8c.parquet",
+    "bytes": 206892670,
+    "sha256": "2d3387df4948e2b8819949a3f4297bbc320011f67ed5eb1b8378bf52a3a68c00"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00050-of-00052-119c77546b4d5bc3.parquet",
+    "bytes": 294357079,
+    "sha256": "260dacc43fa6df22d18e2093d9257a22f0dd85046d88c0f6c5bf17d67c9618bb"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00043-of-00052-545c5249d7f68142.parquet",
+    "bytes": 253549897,
+    "sha256": "a6d0b179cb47f022f1e882a8bd7bd5d5aa9d10c65e3e92ff8eac6eb680c29639"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00032-of-00052-4ed9cbf89e3d13b5.parquet",
+    "bytes": 262717682,
+    "sha256": "034fba83ce16313172b4f4f5140b8f80921dee794a43a8c01907b4340a9d64a3"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00030-of-00052-cfdc6f381f17e852.parquet",
+    "bytes": 231378223,
+    "sha256": "5fee8705a2d01e2c2741cb89af59eb52c9f57d20e376924f251e057e1b9d8856"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00021-of-00052-82812d42cefe9a5b.parquet",
+    "bytes": 278928490,
+    "sha256": "da10b9f8f5d0b678faf236575c307893483e704079b3f9bcfa1af5199b43f195"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00023-of-00052-380917a82781d4aa.parquet",
+    "bytes": 201204511,
+    "sha256": "f603e59bb9bd62f943c80b4bbe6843cdc520cb61fe4089e2acc82d8cf49a8ddd"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00044-of-00052-2f8a81e4b2cb26bd.parquet",
+    "bytes": 270036417,
+    "sha256": "ec90a0ebb2c8319e07480138a6c59ee168b7552b5ddda31f1f00453e8759dadd"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00048-of-00052-c3e4665ddb21ff40.parquet",
+    "bytes": 238423892,
+    "sha256": "2da362960b48ec9842f5634d58433cce26c32136b2f1bcbf528286c0c344a35d"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00038-of-00052-671117f0cc621546.parquet",
+    "bytes": 275348212,
+    "sha256": "0b267ba7a18c8344e379a42025dc7efe14ab871b9ba36a19f221b20b5233eafd"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00034-of-00052-0f04bcad9d91ea41.parquet",
+    "bytes": 196966165,
+    "sha256": "786731730679b6647c76176959a2d240ca6590e9dc96b86de9245a65c4534dc1"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00046-of-00052-fbf5b6f877101255.parquet",
+    "bytes": 199992461,
+    "sha256": "e4e165104e8421a9a57271a7484b283f463752672219d25437f42133aa65803b"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00014-of-00052-e976ff9fa7c0a4c2.parquet",
+    "bytes": 233858239,
+    "sha256": "833a39deef0d5fd70fb4757cca63a91fc5a712639917809f81550e6da3315ed6"
+  },
+  {
+    "source": "books",
+    "repo": "manu/project_gutenberg",
+    "revision": "164853d214065df26a630ee1ab91a0c39e461caf",
+    "file": "data/en-00051-of-00052-416e3a1d8d8e7d86.parquet",
+    "bytes": 200354855,
+    "sha256": "56eb59e380cd37bc7c101cac4dd94dbbaead9dae6c66aad110cb10e78e3e7a00"
+  }
+]

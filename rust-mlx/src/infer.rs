@@ -1,7 +1,7 @@
 //! Standalone prompt processing, seeded sampling and decode on the same MLX graph.
 use crate::{
     engine::Engine,
-    model::{Size, CONTEXT, VOCAB},
+    model::{Size, VOCAB},
     train::TOKENIZER,
 };
 use anyhow::{ensure, Context, Result};
@@ -133,8 +133,8 @@ fn generate(
     let mut ids = encode(tok, text, o.chat)?;
     let n = ids.len();
     ensure!(
-        n > 0 && n + o.tokens <= CONTEXT as usize,
-        "empty prompt or prompt and generation exceed 512 tokens"
+        n > 0 && n + o.tokens <= engine.context() as usize,
+        "empty prompt or prompt and generation exceed the context"
     );
     let begin = Instant::now();
     let mut logits = engine.logits(&ids)?;
@@ -167,7 +167,6 @@ fn generate(
 pub fn run(mut o: Options) -> Result<()> {
     ensure!(
         o.tokens > 0
-            && o.tokens < CONTEXT as usize
             && o.temperature.is_finite()
             && o.temperature >= 0.
             && o.top_k > 0
@@ -189,16 +188,18 @@ pub fn run(mut o: Options) -> Result<()> {
             )?,
         )
     };
+    let limit = size.context();
+    ensure!(o.tokens < limit as usize, "generation exceeds context");
     let mut rng = StdRng::seed_from_u64(o.seed);
     let t = if let Some(s) = &o.prompt {
         let n = encode(&tok, s, o.chat)?.len();
         ensure!(
-            n > 0 && n + o.tokens <= CONTEXT as usize,
-            "prompt and reply must fit 512 tokens"
+            n > 0 && n + o.tokens <= limit as usize,
+            "prompt and reply must fit the context"
         );
         (n + o.tokens).next_multiple_of(32) as i32
     } else {
-        CONTEXT
+        limit
     };
     let model = Engine::new(
         size,

@@ -6,6 +6,7 @@ mod instruct;
 mod model;
 mod parity;
 mod train;
+mod v15;
 use clap::{Parser, Subcommand};
 use model::{Model, Size};
 use std::path::PathBuf;
@@ -29,6 +30,8 @@ enum Command {
     /// Package base or chat weights with the tokenizer and verify the output.
     Export(bundle::Export),
     Train(train::Options),
+    /// Measure V1.5 on synthetic inputs without saving weights.
+    Probe(v15::Probe),
     Verify {
         #[arg(long, value_enum)]
         size: Size,
@@ -41,7 +44,7 @@ fn main() -> anyhow::Result<()> {
     match Cli::parse().cmd {
         Command::Compare { checkpoint } => parity::compare(&checkpoint),
         Command::Count => {
-            for size in [Size::Small, Size::Full] {
+            for size in [Size::Small, Size::Full, Size::V15] {
                 let g = graph::Graph::default();
                 Model::new(&g, size, 1, 32).build(false);
                 println!("model {size:?} {}", g.count());
@@ -52,6 +55,7 @@ fn main() -> anyhow::Result<()> {
         Command::Infer(o) => infer::run(o),
         Command::Tune(o) => instruct::tune(o),
         Command::Score(o) => instruct::score(o),
+        Command::Probe(o) => v15::probe(o),
         Command::Train(o) => train::run(o),
         Command::Verify { size, reference } => parity::check(size, &reference),
     }
