@@ -1,7 +1,7 @@
 //! Reader/Tutor supervision and comparable held-out scoring for both model sizes.
 use crate::{
     engine::Engine,
-    infer::{encode, tokenizer},
+    infer::{encode, tokenizer, DEFAULT_TOKENIZER},
     model::{Size, CONTEXT},
     train,
 };
@@ -103,9 +103,7 @@ fn metadata(path: &Path) -> Result<Value> {
 fn chats(split: &str, limit: Option<usize>) -> Result<(Vec<Example>, Value)> {
     let root = Path::new("data/processed/instruct_expanded");
     let meta = metadata(root)?;
-    let tok = tokenizer(Path::new(
-        "experiments/london-1800-1875/v0.5/v0.5/tokenizer_london",
-    ))?;
+    let tok = tokenizer(Path::new(DEFAULT_TOKENIZER))?;
     let path = root.join(format!("{split}.jsonl"));
     let sig = digest(&path)?;
     ensure!(sig == meta[split]["sha256"], "wrong instruction data");
@@ -275,9 +273,7 @@ pub fn tune(o: Tune) -> Result<()> {
 // Balanced forced choice. The filler is identical for every colour assignment.
 // Each option is exactly one London token, including its leading space.
 fn recall(size: Size, file: &Path) -> Result<Value> {
-    let tok = tokenizer(Path::new(
-        "experiments/london-1800-1875/v0.5/v0.5/tokenizer_london",
-    ))?;
+    let tok = tokenizer(Path::new(DEFAULT_TOKENIZER))?;
     let engine = Engine::new(
         size,
         1,

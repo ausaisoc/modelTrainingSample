@@ -1,12 +1,29 @@
 # modelTrainingSample
 
-Train a small English language model from scratch with the Australian AI Society. Start with 16 books, then add Wikipedia and more books for the full run. The full experiment uses **100,279,936 parameters**. A 3.57M-parameter preset lets you test the pipeline on a CPU.
+The Australian AI Society trained **EscarpmentLLM 100M** from scratch on English books and Wikipedia articles. This repository shows how to prepare text, train a looped mixture-of-experts model and tune it for short conversations. The full model has 100,279,936 parameters. A 3.57M version lets you test the pipeline on a CPU.
 
-On Apple silicon, follow the [Rust and MLX guide](rust-mlx/README.md) to train a model or run a checkpoint. The commands below use PyTorch.
+We trained and evaluated V1 with [Rust and MLX on Apple silicon](rust-mlx/README.md). The [CPU quick start](#try-a-short-run) uses PyTorch. Follow [V1.5 and V2](benchmarks/README.md) for the later runs and their results.
+
+## V1 benchmarks
+
+We tested all four checkpoints on the same 15,428 multiple-choice questions. Each model saw the question and possible answers without examples or a chat template.
+
+| Checkpoint | ARC-Easy | ARC-Challenge | PIQA | HellaSwag |
+|---|---:|---:|---:|---:|
+| EscarpmentLLM 100M base | 33.38% | 22.53% | 55.01% | 26.57% |
+| EscarpmentLLM 100M chat | 33.59% | 22.35% | 55.06% | 26.78% |
+| SmolLM-135M | 61.62% | 28.67% | 68.61% | 42.60% |
+| SmolLM2-135M | 64.44% | 29.61% | 68.44% | 43.12% |
+
+ARC-Easy and PIQA use raw accuracy. For ARC-Challenge and HellaSwag, we divided each answer's log probability by its length in characters before choosing the highest score. The ARC test sets contain 2,376 Easy and 1,172 Challenge questions. The PIQA and HellaSwag validation sets contain 1,838 and 10,042 questions respectively.
+
+Instruction tuning changed V1's accuracy by less than 0.3 percentage points on each of these measures. The larger change was in predicting replies on 11,176 held-out conversations. Reply perplexity fell from 42.12 to 10.58, while perplexity on 8,192 held-out prose tokens rose from 34.60 to 50.71. Lower perplexity means the model predicted the next token more reliably.
+
+Both 135M models scored higher on all four tasks. The models differ in training data, training budget and tokenisation. We did not test for overlap between pretraining material and the benchmark questions.
 
 ## Where this project comes from
 
-**Our predecessor is [TimeCapsuleLLM](https://github.com/haykgrigo3/TimeCapsuleLLM) by Hayk Grigorian.** Its historical London experiments, source lists and 50,000-token byte-level BPE tokenizer are preserved here. We credit Hayk Grigorian and Hamed Yaghoobian for the [historical dataset](docs/TimeCapsuleLLM.cff).
+**Our predecessor is [TimeCapsuleLLM](https://github.com/haykgrigo3/TimeCapsuleLLM) by Hayk Grigorian.** We use its historical source lists and [50,000-token London tokenizer](data/tokenizers/london/). We credit Hayk Grigorian and Hamed Yaghoobian for the [historical dataset](docs/TimeCapsuleLLM.cff).
 
 The Australian AI Society added the looped mixture-of-experts decoder, the expanded English corpus, chat fine-tuning and paired evaluation. The new model starts from random weights. Its English data includes modern texts, so its answers cannot be used to infer what someone in nineteenth-century London would have known.
 
@@ -15,9 +32,9 @@ The Australian AI Society added the looped mixture-of-experts decoder, the expan
 Use Python 3.12 and [uv](https://docs.astral.sh/uv/). Run these commands from a fresh checkout.
 
 ```bash
-git clone --branch port/rust-mlx-metal https://github.com/ausaisoc/modelTrainingSample.git
+git clone https://github.com/ausaisoc/modelTrainingSample.git
 cd modelTrainingSample
-EXP=experiments/london-1800-1875/looped_moe
+EXP=training
 uv venv --python 3.12
 source .venv/bin/activate
 uv pip install -r "$EXP/requirements.txt"
@@ -32,7 +49,7 @@ This exercise checks data preparation, gradient updates, checkpoint writing and 
 
 ## Train the English model
 
-Follow the [English data guide](experiments/london-1800-1875/looped_moe/ENGLISH_DATA.md) to fetch the pinned files, build the Wikipedia ZIP, screen the text and audit both splits. Once the audit passes, run the supervisor from the repository root.
+Follow the [English data guide](training/ENGLISH_DATA.md) to fetch the pinned files, build the Wikipedia ZIP, screen the text and audit both splits. Once the audit passes, run the supervisor from the repository root.
 
 ```bash
 python -u "$EXP/english_run.py"
@@ -50,12 +67,12 @@ The supervisor resumes matching checkpoints. For interactive chat after tuning, 
 
 The same eight blocks process the hidden state twice. This gives 16 block applications while storing one set of eight blocks. Each block routes a token to two of eight experts and runs a shared expert. Six blocks use gated delta updates and two use sparse attention. The model activates about 60.2 million parameters per token per pass.
 
-The design draws on Sebastian Raschka’s [Qwen4 architecture notes](https://sebastianraschka.com/llm-architecture-gallery/models/qwen4-35b-a3b/) and [looped depth sharing](https://sebastianraschka.com/llm-architecture-gallery/looped-depth-sharing/). This independent text decoder uses its own checkpoint format. The [training reference includes a proposed 1.2B configuration](experiments/london-1800-1875/looped_moe/README.md).
+The design draws on Sebastian Raschka’s [Qwen4 architecture notes](https://sebastianraschka.com/llm-architecture-gallery/models/qwen4-35b-a3b/) and [looped depth sharing](https://sebastianraschka.com/llm-architecture-gallery/looped-depth-sharing/). This independent text decoder uses its own checkpoint format. The [training reference includes a proposed 1.2B configuration](training/README.md).
 
-## Interpret the results
+## Limitations
 
-The benchmark compares base and instruct weights on identical prompts. Lower reply perplexity means better prediction of held-out answers. It can also reflect learning a repeated template. Read sample outputs before drawing conclusions about accuracy. Language screening may miss foreign phrases, and the model can reproduce bias, invent facts or repeat training text.
+V1 often gives incorrect factual answers. For example, the base model completed “The capital of Australia is” with “Sydney”. The training data can contain foreign phrases, bias and repeated passages. Check factual answers against an independent source.
 
 ## Code and data
 
-The [repository guide](docs/REPOSITORY_STRUCTURE.md) separates the current experiment from historical files. The [MIT licence](LICENSE) covers the code. Data and model assets have separate provenance. See the [source manifest](data/manifests/expanded_sources.json) and the [data guide](experiments/london-1800-1875/looped_moe/ENGLISH_DATA.md) before redistribution. Cite this software using [CITATION.cff](CITATION.cff).
+The [repository guide](docs/REPOSITORY_STRUCTURE.md) explains where the code, tokenizer and data belong. The [MIT licence](LICENSE) covers the code. Data and model assets have separate provenance. See the [source manifest](data/manifests/expanded_sources.json) and the [data guide](training/ENGLISH_DATA.md) before redistribution. Cite this software using [CITATION.cff](CITATION.cff).

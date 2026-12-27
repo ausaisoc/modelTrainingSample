@@ -9,7 +9,7 @@ import torch
 from safetensors.torch import save_file
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "experiments/london-1800-1875/looped_moe"))
+sys.path.insert(0, str(ROOT / "training"))
 from model import Config, LoopedLM
 
 

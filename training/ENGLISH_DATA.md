@@ -26,14 +26,14 @@ The training set includes 1,345 new Gutenberg works alongside the 14 original bo
 | [Smol-SmolTalk](https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk) | All four train shards and the test shard. We reserve the upstream test set for validation. The previous local conversations are screened too. |
 | [fastText language identification](https://fasttext.cc/docs/en/language-identification.html) | The 176-language detector screens prose and chat text. Detector weights are separate from the model. |
 
-The [source manifest](../../../data/manifests/expanded_sources.json) pins revisions, file sizes and SHA-256 hashes. The Wikipedia archive retains IDs and URLs for attribution. Text was converted to JSON Lines and filtered for training. The Wikimedia dataset card lists CC BY-SA 3.0 and GFDL, the Smol-SmolTalk card lists Apache 2.0, and the Gutenberg catalogue includes works with differing rights. Retain provenance and check the relevant [Gutenberg terms](https://www.gutenberg.org/policy/license.html) and individual source licences before redistribution.
+The [source manifest](../data/manifests/expanded_sources.json) pins revisions, file sizes and SHA-256 hashes. The Wikipedia archive retains IDs and URLs for attribution. Text was converted to JSON Lines and filtered for training. The Wikimedia dataset card lists CC BY-SA 3.0 and GFDL, the Smol-SmolTalk card lists Apache 2.0, and the Gutenberg catalogue includes works with differing rights. Retain provenance and check the relevant [Gutenberg terms](https://www.gutenberg.org/policy/license.html) and individual source licences before redistribution.
 
 ## Rebuild and validate
 
 Run in the repository root with Python 3.12 and a C++ compiler. On a fresh checkout, run both commands under “Original inputs” to prepare the books and local chat examples.
 
 ```bash
-EXP=experiments/london-1800-1875/looped_moe
+EXP=training
 source .venv/bin/activate
 uv pip install -r "$EXP/requirements-data.txt"
 
@@ -71,7 +71,7 @@ The chat builder screens each message separately and rejects likely translation 
 After building the datasets, run the full sequence from the repository root with the virtual environment active on macOS or Linux.
 
 ```bash
-python -u experiments/london-1800-1875/looped_moe/english_run.py
+python -u training/english_run.py
 ```
 
 The supervisor starts from random weights on a new run. It saves the first checkpoint at step 10, then restarts the pretraining worker every 250 steps to limit memory growth. The last step is 84,756. The supervisor checks the architecture, runs two epochs of assistant-only tuning and compares the completed models. Re-run the same command after interruption. A file lock prevents concurrent supervisors. A completed run exits immediately.
@@ -83,7 +83,7 @@ Follow the current stage in `outputs/english-chat/status.txt`. The base checkpoi
 These are optional training commands. Use a separate run directory for each model. Build and audit the datasets first.
 
 ```bash
-EXP=experiments/london-1800-1875/looped_moe
+EXP=training
 source .venv/bin/activate
 python "$EXP/train.py" --data data/processed/english_expanded \
   --run outputs/english-100m --interval 500 --stop-after 100

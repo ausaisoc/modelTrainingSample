@@ -10,8 +10,8 @@ import numpy as np
 from tokenizers import ByteLevelBPETokenizer
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-BPE = HERE.parent / "v0.5/v0.5/tokenizer_london"
+ROOT = HERE.parent
+BPE = ROOT / "data/tokenizers/london"
 BOOKS = ROOT / "data/raw/gutenberg"
 DATA = ROOT / "data/processed/looped_moe"
 

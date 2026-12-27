@@ -9,7 +9,7 @@ import torch
 import torch.nn.functional as F
 
 from model import TINY, Config, LoopedLM, MoE, SparseAttention, delta_scan
-from prepare import prepare, tokenizer
+from prepare import prepare, tokenizer, tokenizer_id
 from train import batch, load_data
 from train import train as run_training
 
@@ -18,6 +18,11 @@ class DecoderTests(unittest.TestCase):
     def setUp(self):
         torch.manual_seed(7)
         self.cfg = replace(TINY, vocab=128)
+
+    def test_v1_tokenizer_matches_checkpoint(self):
+        self.assertEqual(
+            tokenizer_id(), "3eaf8786d0e3de7a3f6f1cab4e431f97e3f48500c706110f17c2c55a0bb6a0ce"
+        )
 
     def test_budget_and_shared_stack(self):
         with torch.device("meta"):

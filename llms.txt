@@ -5,11 +5,13 @@
 ## Documentation
 
 - [Project and CPU quick start](https://github.com/ausaisoc/modelTrainingSample)
-- [Training and model design](experiments/london-1800-1875/looped_moe/README.md)
-- [English data and evaluation](experiments/london-1800-1875/looped_moe/ENGLISH_DATA.md)
+- [Training and model design](training/README.md)
+- [English data and evaluation](training/ENGLISH_DATA.md)
 - [Rust training and inference on Apple silicon](rust-mlx/README.md)
+- [V1 benchmarks](README.md#v1-benchmarks)
+- [V1.5 and V2 results](benchmarks/README.md)
 - [Early 100M measurements](rust-mlx/EXPERIMENT.md)
 - [Repository layout](docs/REPOSITORY_STRUCTURE.md)
-- [TimeCapsuleLLM by Hayk Grigorian](https://github.com/haykgrigo3/TimeCapsuleLLM) supplied historical experiments and the London tokenizer.
+- [TimeCapsuleLLM by Hayk Grigorian](https://github.com/haykgrigo3/TimeCapsuleLLM) supplied the London tokenizer and historical source lists.
 
-The main experiment spans historical and modern English. Results from the historical starter apply only to that smaller run. Use the completed English benchmark for model claims.
+The V1 benchmark covers the full English run. The 16-book starter is a separate training exercise.

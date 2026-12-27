@@ -1,17 +1,17 @@
 # modelTrainingSample training reference
 
-Train a text decoder from scratch with the existing London v0.5 byte-level BPE. The default model has **100,279,936 unique parameters**. This experiment has its own checkpoint format and leaves the historical releases intact.
+Train a text decoder from scratch with the existing London v0.5 byte-level BPE. The default model has **100,279,936 unique parameters**. The PyTorch and Rust trainers use different checkpoint formats.
 
-[TimeCapsuleLLM](https://github.com/haykgrigo3/TimeCapsuleLLM) by Hayk Grigorian supplied the historical experiments and tokenizer. The Australian AI Society added the looped decoder, English data pipeline and instruction tuning here.
+[TimeCapsuleLLM](https://github.com/haykgrigo3/TimeCapsuleLLM) by Hayk Grigorian supplied the [London tokenizer](../data/tokenizers/london/). The Australian AI Society added the looped decoder, English data pipeline and instruction tuning here.
 
-Use the [English data guide](ENGLISH_DATA.md) for the main experiment. The scripts on this page default to the London starter. The scaling notes describe a possible 1.2B model.
+Use the [English data guide](ENGLISH_DATA.md) for the full training run. The scripts on this page default to the London starter. The scaling notes describe a possible 1.2B model.
 
-## Run the historical starter experiment
+## Run the starter on 16 books
 
 Use Python 3.12. The code selects CUDA, Apple Metal (MPS), then CPU in that order. Pass `--device cpu` for a portable check.
 
 ```bash
-EXP=experiments/london-1800-1875/looped_moe
+EXP=training
 uv venv --python 3.12
 source .venv/bin/activate
 uv pip install -r "$EXP/requirements.txt"
@@ -47,7 +47,7 @@ The first command pauses after ten updates of the full schedule. Skip `--stop-af
 
 ## Books and provenance
 
-The [manifest](../../../data/manifests/gutenberg_london.csv) lists 16 Project Gutenberg IDs, authors, titles, split assignments, start lines and SHA-256 checksums. The [downloader](../../../scripts/fetch_gutenberg.py) builds individual URLs on the [University of Kent mirror](https://www.mirrorservice.org/sites/ftp.ibiblio.org/pub/docs/books/gutenberg/), for example [Great Expectations](https://www.mirrorservice.org/sites/ftp.ibiblio.org/pub/docs/books/gutenberg/1/4/0/1400/1400-0.txt) ([catalog record](https://www.gutenberg.org/ebooks/1400)). It caches originals in `data/raw/gutenberg/` and checks each edition before trimming it. If a checksum changes, inspect the new edition and update the start line and hash together. Start lines are one-based after removing Gutenberg markers and surrounding whitespace.
+The [manifest](../data/manifests/gutenberg_london.csv) lists 16 Project Gutenberg IDs, authors, titles, split assignments, start lines and SHA-256 checksums. The [downloader](../../../scripts/fetch_gutenberg.py) builds individual URLs on the [University of Kent mirror](https://www.mirrorservice.org/sites/ftp.ibiblio.org/pub/docs/books/gutenberg/), for example [Great Expectations](https://www.mirrorservice.org/sites/ftp.ibiblio.org/pub/docs/books/gutenberg/1/4/0/1400/1400-0.txt) ([catalog record](https://www.gutenberg.org/ebooks/1400)). It caches originals in `data/raw/gutenberg/` and checks each edition before trimming it. If a checksum changes, inspect the new edition and update the start line and hash together. Start lines are one-based after removing Gutenberg markers and surrounding whitespace.
 
 The 14 training books include Dickens, Thackeray, Collins, Austen, Charlotte and Emily Brontë, Eliot, Gaskell and Shelley. *Emma* and *A Tale of Two Cities* are reserved in full. The initial split gives 4,149,014 training and 417,435 validation tokens. The tokenizer was trained separately in the older project, so this split only guarantees separation for this pretraining run.
 
@@ -119,7 +119,7 @@ External references were [LiteraryQA](https://huggingface.co/datasets/sapienzanl
 Run from the repository root after the 100M pretraining schedule finishes. The paths below assume the base run is in `outputs/check-100m`. Let any active overnight supervisor finish before starting another job.
 
 ```bash
-EXP=experiments/london-1800-1875/looped_moe
+EXP=training
 source .venv/bin/activate
 python "$EXP/verify_architecture.py" outputs/check-100m/latest.pt
 python "$EXP/instruct.py"

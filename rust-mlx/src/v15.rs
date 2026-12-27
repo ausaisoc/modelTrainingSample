@@ -94,6 +94,15 @@ impl Plan {
     }
 }
 
+fn save_benchmark(checkpoint: &Path, step: usize, ce: f32) -> Result<()> {
+    ensure!(step > 0 && ce.is_finite() && ce > 0.0, "invalid evaluation");
+    let tmp = checkpoint.with_file_name("benchmarks.json.tmp");
+    let score = json!({"step": step, "validation_ce": ce});
+    fs::write(&tmp, serde_json::to_vec(&score)?)?;
+    fs::rename(tmp, checkpoint.with_file_name("benchmarks.json"))?;
+    Ok(())
+}
+
 fn save(model: &Engine, path: &Path, recipe: &str) -> Result<()> {
     let tmp = path.with_file_name("writing.safetensors");
     model.save(tmp.to_str().context("invalid checkpoint path")?, recipe)?;
@@ -243,6 +252,7 @@ pub fn run(o: Options) -> Result<()> {
                     model.reshape(SIZE, b as i32, CONTEXT)?;
                     let valid = train::evaluate(&mut model, &val, b)?;
                     save(&model, &path, &recipe)?;
+                    save_benchmark(&path, step, valid)?;
                     metric = valid.to_string();
                     println!("saved step {step} validation_ce={valid:.6}");
                 }
@@ -314,6 +324,21 @@ pub fn probe(o: Probe) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reports_only_saved_validation_metrics() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("v15-summary-{}", std::process::id()));
+        fs::create_dir(&dir)?;
+        let path = dir.join("latest.safetensors");
+        save_benchmark(&path, 100, 4.5)?;
+        ensure!(save_benchmark(&path, 101, f32::NAN).is_err());
+        let report = dir.join("benchmarks.json");
+        let data: Value = serde_json::from_slice(&fs::read(&report)?)?;
+        assert_eq!(data, json!({"step": 100, "validation_ce": 4.5}));
+        fs::remove_file(report)?;
+        fs::remove_dir(dir)?;
+        Ok(())
+    }
+
     #[test]
     fn production_budget_and_partial_update() {
         let plan = Plan::new(2_000_000_000, 16384, 4).unwrap();

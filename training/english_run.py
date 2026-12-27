@@ -11,7 +11,7 @@ from pathlib import Path
 import torch
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+ROOT = HERE.parent
 BASE = ROOT / "outputs/english-100m"
 CHAT = ROOT / "outputs/english-chat"
 DATA = ROOT / "data/processed/english_expanded"

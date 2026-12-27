@@ -1,6 +1,6 @@
 # modelTrainingSample on Apple silicon
 
-The Rust trainer reads the same [English data](../experiments/london-1800-1875/looped_moe/ENGLISH_DATA.md) as the PyTorch experiment. Rust builds the graph and selects each training batch. The scorer and decoder share the London tokenizer. [bridge.cpp](bridge.cpp) maps graph operations to the MLX C++ API, computes gradients and AdamW updates and reads and writes SafeTensors. Metal is required. The build compiles MLX and its Metal kernels locally with CUDA and Python bindings disabled.
+The Rust trainer reads the same [English data](../training/ENGLISH_DATA.md) as the PyTorch experiment. Rust builds the graph and selects each training batch. The scorer and decoder share the London tokenizer. [bridge.cpp](bridge.cpp) maps graph operations to the MLX C++ API, computes gradients and AdamW updates and reads and writes SafeTensors. Metal is required. The build compiles MLX and its Metal kernels locally with CUDA and Python bindings disabled.
 
 For the 350M model and two billion training targets, see [V1.5 on Apple silicon](V15.md).
 
@@ -34,7 +34,7 @@ On the reference fixtures the maximum absolute logit differences were 0.00000096
 
 ## Run the 100M base and instruct pipeline
 
-After the [English datasets](../experiments/london-1800-1875/looped_moe/ENGLISH_DATA.md) have been built and audited, the macOS launcher starts one isolated 100M model under your logged-in user. Keep the Mac powered and logged in. Pretraining, instruction tuning with natural-text replay and paired evaluation run sequentially. See the [architecture review and controlled comparison](EXPERIMENT.md).
+After the [English datasets](../training/ENGLISH_DATA.md) have been built and audited, the macOS launcher starts one isolated 100M model under your logged-in user. Keep the Mac powered and logged in. Pretraining, instruction tuning with natural-text replay and paired evaluation run sequentially. See the [architecture review and controlled comparison](EXPERIMENT.md).
 
 ```bash
 bash rust-mlx/launch.sh isolated
