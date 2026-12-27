@@ -74,6 +74,8 @@ The largest raw gap was on ARC-Easy. V1 base got 793 of 2,376 questions right, c
 
 ## Export checks and next experiments
 
+The [quantisation study](quantisation.md) compares four-bit, eight-bit and mixed weights with the same FP32 checkpoints.
+
 The F32 GGUF matched the native engine's top token on 32 of 32 probes. The smaller Q8_0 files matched on 22. These are numerical checks on a small probe set. The separate 200-question validation subsets on the model card use different prompts and mean log probability per answer token. Do not mix those results with the full-split scores.
 
 For a paper, retain per-question decisions to estimate paired uncertainty, repeat training across seeds, reserve fresh evaluation documents and compare replay against a matched run without replay. Hold the tokenizer, input windows, scoring rule and checkpoint fixed when testing quantisation. Report disk size, inference memory and throughput separately.

@@ -1,0 +1,9 @@
+stage,task,split,score,questions,fp32_correct,mixed_correct,fp32_percent,mixed_percent,delta_pp
+base,arc_easy,test,raw,2376,793,768,33.3754,32.3232,-1.0522
+base,arc_challenge,test,length_normalised,1172,264,264,22.5256,22.5256,+0.0000
+base,piqa,validation,raw,1838,1011,1006,55.0054,54.7334,-0.2720
+base,hellaswag,validation,length_normalised,10042,2668,2662,26.5684,26.5087,-0.0597
+chat,arc_easy,test,raw,2376,798,794,33.5859,33.4175,-0.1684
+chat,arc_challenge,test,length_normalised,1172,262,258,22.3549,22.0137,-0.3413
+chat,piqa,validation,raw,1838,1012,1012,55.0598,55.0598,+0.0000
+chat,hellaswag,validation,length_normalised,10042,2689,2661,26.7775,26.4987,-0.2788

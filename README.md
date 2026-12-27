@@ -1,6 +1,6 @@
 # modelTrainingSample
 
-The Australian AI Society trained **EscarpmentLLM 100M** from scratch on English books and Wikipedia articles. This repository shows how to prepare text, train a looped mixture-of-experts model and tune it for short conversations. The full model has 100,279,936 parameters. A 3.57M version lets you test the pipeline on a CPU.
+The Australian AI Society trained [**EscarpmentLLM 100M**](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M) from scratch on English books and Wikipedia articles. This repository shows how to prepare text, train a looped mixture-of-experts model and tune it for short conversations. The full model has 100,279,936 parameters. A 3.57M version lets you test the pipeline on a CPU.
 
 We trained and evaluated V1 with [Rust and MLX on Apple silicon](rust-mlx/README.md). The [CPU quick start](#try-a-short-run) uses PyTorch. Follow [V1.5 and V2](benchmarks/README.md) for the later runs and their results.
 
@@ -21,7 +21,7 @@ Instruction tuning changed V1's accuracy by less than 0.3 percentage points on e
 
 Both 135M models scored higher on all four tasks. The models differ in training data, training budget and tokenisation. We did not test for overlap between pretraining material and the benchmark questions.
 
-Read the [training notes](trainingNotes/) for the learning curve, recovery timeline and evaluation counts. The [public model page](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M) includes the checkpoints, inference scripts and GGUF files.
+Read the [training notes](trainingNotes/) for the learning curve, recovery timeline and evaluation counts. The [public model page](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M) includes the checkpoints, inference scripts, GGUF files and 78 MB mixed-precision packs. See [quantisation results](trainingNotes/quantisation.md) for the change in accuracy and perplexity.
 
 ## Where this project comes from
 
