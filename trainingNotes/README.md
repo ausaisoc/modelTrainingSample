@@ -1,6 +1,6 @@
 # EscarpmentLLM 100M training notes
 
-[1 January 2027 research update](../benchmarks/v1.1.md) compares V1 chat with December and January V1.1. The V1.1 weights and training data are private.
+[1 January 2027 research update](../benchmarks/v1.1.md) compares V1 chat with December and January V1.1. [V1.1 on Hugging Face](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M-v1.1) documents the January checkpoint. The Australian AI Society reviews requests for weight access individually. The training data remain private.
 
 **Research question.** How did instruction tuning change a small English model's predictions on conversational replies, continuous text and multiple-choice questions?
 
