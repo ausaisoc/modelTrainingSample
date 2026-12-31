@@ -1,8 +1,20 @@
 # modelTrainingSample
 
-**V1.1 research checkpoint** · [Download on Hugging Face](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M-v1.1) · [Run locally and review results](trainingNotes/v1.1-checkpoint.md) · [Evaluation data](trainingNotes/v1.1-evaluation.json)
+**V1.1 research checkpoint** · [Download on Hugging Face](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M-v1.1) · [Local setup and December results](trainingNotes/v1.1-checkpoint.md) · [Current evaluation](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M-v1.1/blob/main/evaluation.json)
 
-V1.1 includes Australian continuation training, supervised tuning and 515 updates of direct preference optimisation. It matched 0 of 39 factual reference answers in a short generation test.
+The [current model card](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M-v1.1) identifies the training stage and evaluation for the default weights. The [31 December DPO checkpoint](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M-v1.1/tree/8b574dc29cead2b002a766e33fe2848c707dc3ff) remains available by revision.
+
+### V1.1 prompts
+
+The chat launcher cleans each user message before inference. To inspect a prompt without loading weights or running Metal, use Python 3 from the repository root.
+
+```sh
+python3 scripts/normalize_v11.py "Who’s at the CAFÉ? 🐨"
+# who's at the cafe?
+python3 scripts/normalize_v11.py < prompts.txt
+```
+
+The filter lowercases text, converts punctuation and accented letters where possible, and leaves a space between words separated by unsupported characters. Names can lose important spelling distinctions. Keep the original wording for citations. The filter preserves one output line per input line. The chat launcher skips an empty result and asks for a new question. Use `/reset` to clear history or `/quit` to finish.
 
 ## V1
 

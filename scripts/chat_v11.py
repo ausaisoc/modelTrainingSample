@@ -6,6 +6,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+if __package__:
+    from .normalize_v11 import normalize_prompt
+else:
+    from normalize_v11 import normalize_prompt
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -80,7 +85,14 @@ def main():
             break
         if text == "/reset":
             history.clear()
-        elif text:
+        elif text or one:
+            text = normalize_prompt(text)
+            if not text:
+                message = "No supported text remains. Please rephrase the question."
+                if one:
+                    parser.error(message)
+                print(message, file=sys.stderr)
+                continue
             turns = history + [{"role": "user", "content": text}]
             try:
                 answer = reply(args.engine, args.bundle, turns, args.tokens)
