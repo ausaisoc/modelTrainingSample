@@ -1,5 +1,11 @@
 # modelTrainingSample
 
+**V1.1 research checkpoint** · [Download on Hugging Face](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M-v1.1) · [Run locally and review results](trainingNotes/v1.1-checkpoint.md) · [Evaluation data](trainingNotes/v1.1-evaluation.json)
+
+V1.1 includes Australian continuation training, supervised tuning and 515 updates of direct preference optimisation. It matched 0 of 39 factual reference answers in a short generation test.
+
+## V1
+
 The Australian AI Society trained [**EscarpmentLLM 100M**](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M) from scratch on English books and Wikipedia articles. This repository shows how to prepare text, train a looped mixture-of-experts model and tune it for short conversations. The full model has 100,279,936 parameters. A 3.57M version lets you test the pipeline on a CPU.
 
 We trained and evaluated V1 with [Rust and MLX on Apple silicon](rust-mlx/README.md). The [CPU quick start](#try-a-short-run) uses PyTorch. Follow [V1.5 and V2](benchmarks/README.md) for the later runs and their results.

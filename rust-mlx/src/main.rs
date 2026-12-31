@@ -1,5 +1,7 @@
 mod bundle;
 mod choices;
+#[cfg(feature = "v11")]
+mod dpo;
 mod engine;
 mod graph;
 mod infer;
@@ -23,6 +25,11 @@ enum Command {
     Count,
     #[cfg(feature = "v11")]
     PrepareV11,
+    #[cfg(feature = "v11")]
+    AuditChats {
+        #[arg(long)]
+        root: PathBuf,
+    },
     /// Read [prefix length, token IDs] rows from stdin and return the answer losses.
     ScoreOptions {
         #[arg(long)]
@@ -32,6 +39,9 @@ enum Command {
         #[arg(long)]
         checkpoint: PathBuf,
     },
+    #[cfg(feature = "v11")]
+    /// Direct preference optimisation against a frozen supervised V1.1 checkpoint.
+    Dpo(dpo::Options),
     Tune(instruct::Tune),
     Score(instruct::Score),
     /// Generate from a raw checkpoint or a portable bundle.
@@ -53,6 +63,8 @@ fn main() -> anyhow::Result<()> {
         Command::ScoreOptions { weights } => choices::run(&weights),
         #[cfg(feature = "v11")]
         Command::PrepareV11 => ngrams::prepare(),
+        #[cfg(feature = "v11")]
+        Command::AuditChats { root } => instruct::audit(&root),
         Command::Count => {
             for size in [Size::Small, Size::Full] {
                 let g = graph::Graph::default();
@@ -63,6 +75,8 @@ fn main() -> anyhow::Result<()> {
         }
         Command::Export(o) => bundle::export(o),
         Command::Infer(o) => infer::run(o),
+        #[cfg(feature = "v11")]
+        Command::Dpo(o) => dpo::run(o),
         Command::Tune(o) => instruct::tune(o),
         Command::Score(o) => instruct::score(o),
         Command::Train(o) => train::run(o),

@@ -25,10 +25,41 @@ pub enum Size {
     Isolated,
     /// Document isolation and full causal attention in the last block of each pass.
     Hybrid,
+    #[cfg(feature = "v11")]
+    C00,
+    #[cfg(feature = "v11")]
+    C01,
+    #[cfg(feature = "v11")]
+    C10,
+    #[cfg(feature = "v11")]
+    C11,
 }
 impl Size {
     pub fn isolated(self) -> bool {
-        matches!(self, Self::Isolated | Self::Hybrid)
+        !matches!(self, Self::Small | Self::Full)
+    }
+    pub fn memory(self) -> bool {
+        #[cfg(feature = "v11")]
+        {
+            !matches!(self, Self::C00 | Self::C10)
+        }
+        #[cfg(not(feature = "v11"))]
+        {
+            false
+        }
+    }
+    pub fn dense(self) -> bool {
+        #[cfg(feature = "v11")]
+        {
+            matches!(self, Self::C00 | Self::C01)
+        }
+        #[cfg(not(feature = "v11"))]
+        {
+            false
+        }
+    }
+    pub fn experiment(self) -> bool {
+        self.isolated() && !matches!(self, Self::Isolated | Self::Hybrid)
     }
 }
 struct Boundaries<'g> {
@@ -67,13 +98,16 @@ pub struct Model<'g> {
     h: i32,
     docs: Option<Boundaries<'g>>,
     hybrid: bool,
+    size: Size,
+    // None on the reference path. Some(n) reuses n complete prefix positions.
+    past: Option<i32>,
 }
 impl<'g> Model<'g> {
     pub fn new(g: &'g Graph, size: Size, b: i32, t: i32) -> Self {
         assert!(b > 0 && t > 0 && t <= CONTEXT && t % CHUNK == 0);
         let (d, f) = match size {
             Size::Small => (128, 96),
-            Size::Full | Size::Isolated | Size::Hybrid => (512, 544),
+            _ => (512, 544),
         };
         Self {
             g,
@@ -83,7 +117,32 @@ impl<'g> Model<'g> {
             f,
             h: d / HEADS,
             docs: size.isolated().then(|| Boundaries::new(g, b, t)),
+            size,
+            past: None,
             hybrid: matches!(size, Size::Hybrid),
+        }
+    }
+    pub fn streaming(g: &'g Graph, size: Size, t: i32, past: i32) -> Self {
+        assert!(size.isolated() && past >= 0 && past % CHUNK == 0 && t + past <= CONTEXT);
+        let mut m = Self::new(g, size, 1, t);
+        // Public streaming callers supply one continuous document or one dialogue.
+        m.docs = None;
+        m.past = Some(past);
+        m
+    }
+    fn previous(&self, slot: i32) -> T<'g> {
+        self.g.input().op(c"prefix", &[slot])
+    }
+    fn extend(&self, value: T<'g>, slot: i32, axis: i32) -> T<'g> {
+        if let Some(n) = self.past {
+            let full = if n > 0 {
+                self.previous(slot).cat(value, axis)
+            } else {
+                value
+            };
+            full.op(c"commit", &[slot])
+        } else {
+            value
         }
     }
     fn w(&self, name: &str, shape: &[i32]) -> T<'g> {
@@ -109,14 +168,22 @@ impl<'g> Model<'g> {
         let gates = y.linear(self.w(p, &[4, self.d])).sigmoid().scale(2.);
         s + gates.view(&[self.b, self.t, 4, 1]) * y.view(&[self.b, self.t, 1, self.d])
     }
-    fn delta(&self, x: T<'g>, p: &str) -> T<'g> {
+    fn delta(&self, x: T<'g>, p: &str, slot: i32) -> T<'g> {
         let (b, t, d, h, c) = (self.b, self.t, self.d, self.h, CHUNK);
         let n = t / c;
         let lin = |name: &str, out| x.linear(self.w(&format!("{p}.{name}"), &[out, d]));
         let a = lin("qkv", 3 * d);
         // Explicit depthwise four-tap causal convolution. Preserve PyTorch weight layout.
         let kernel = self.w(&format!("{p}.conv"), &[3 * d, 1, 4]);
-        let padded = self.g.zeros(&[b, 3, 3 * d]).cat(a, 1);
+        let taps = if self.past.unwrap_or_default() > 0 {
+            self.previous(slot)
+        } else {
+            self.g.zeros(&[b, 3, 3 * d])
+        };
+        let padded = taps.cat(a, 1);
+        if self.past.is_some() {
+            padded.slice(1, t, 3).op(c"commit", &[slot]);
+        }
         let qkv = (0..4)
             .map(|j| {
                 let tap = padded.slice(1, j, t) * kernel.chunk(j, 1).view(&[3 * d]);
@@ -157,7 +224,11 @@ impl<'g> Model<'g> {
             .map_or_else(|| g.exp(), |docs| g.exp() * docs.carry);
         let write = inv * beta.t();
         let read = q.mm(k.t()) * decay;
-        let mut state = self.g.zeros(&[b, HEADS, 1, h, h]);
+        let mut state = if self.past.unwrap_or_default() > 0 {
+            self.previous(slot + 1)
+        } else {
+            self.g.zeros(&[b, HEADS, 1, h, h])
+        };
         let mut result = None;
         for i in 0..n {
             let part = |a: T<'g>| a.slice(2, i, 1);
@@ -169,10 +240,13 @@ impl<'g> Model<'g> {
                 Some(prev) => T::cat(prev, y, 2),
                 None => y,
             });
-            if i + 1 < n {
+            if i + 1 < n || self.past.is_some() {
                 state = e.slice(-2, c - 1, 1) * state
                     + k_i.t().mm(part(decay).slice(-2, c - 1, 1).t() * delta);
             }
+        }
+        if self.past.is_some() {
+            state.op(c"commit", &[slot + 1]);
         }
         let y = result
             .unwrap()
@@ -182,21 +256,29 @@ impl<'g> Model<'g> {
             .view(&[b, t, d]);
         (y * lin("gate", d).silu()).linear(self.w(&format!("{p}.out"), &[d, d]))
     }
-    fn attention(&self, x: T<'g>, p: &str, global: bool) -> T<'g> {
+    fn attention(&self, x: T<'g>, p: &str, global: bool, slot: i32) -> T<'g> {
         let (b, t, d, h) = (self.b, self.t, self.d, self.h);
         let lin = |name: &str, out| x.linear(self.w(&format!("{p}.{name}"), &[out, d]));
         let index = lin("index", 3 * h);
+        let past = self.past.unwrap_or_default();
+        let total = t + past;
         let keys = index
             .chunk(2, h)
             .view(&[b, t / 4, 4, h])
             .mean(2)
             .normalized()
-            .rope(4)
-            .t();
-        let score = |i| index.chunk(i, h).rope(1).mm(keys).op(c"relu", &[]);
-        let pos = self.g.range(t);
-        let row = pos.view(&[t, 1]);
-        let complete = row.ge(self.g.range(t / 4).op(c"block_end", &[]));
+            .op(c"rope", &[4, past / 4]);
+        let keys = self.extend(keys, slot, 1).t();
+        let score = |i| {
+            index
+                .chunk(i, h)
+                .op(c"rope", &[1, past])
+                .mm(keys)
+                .op(c"relu", &[])
+        };
+        let pos = self.g.range(total);
+        let row = pos.slice(0, past, t).view(&[t, 1]);
+        let complete = row.ge(self.g.range(total / 4).op(c"block_end", &[]));
         let neg = self.g.constant(f32::NEG_INFINITY);
         let zero = self.g.constant(0.);
         let mut scores = complete.select(score(0) + score(1), neg);
@@ -232,50 +314,64 @@ impl<'g> Model<'g> {
             let seg = doc.segments.view(&[b, t, 1]);
             mask = seg.pair(c"same", seg.t(), &[]).select(mask, neg);
         }
-        let mask = mask.view(&[b, 1, t, t]);
+        let mask = mask.view(&[b, 1, t, total]);
         let q = lin("q", d)
             .view(&[b, t, HEADS, h])
             .swap(1, 2)
             .rms(self.w(&format!("{p}.qnorm"), &[h]))
-            .rope(1);
+            .op(c"rope", &[1, past]);
         let kv = lin("kv", 2 * KV * h);
         let get = |i| kv.chunk(i, KV * h).view(&[b, t, KV, h]).swap(1, 2);
-        let k = get(0).rms(self.w(&format!("{p}.knorm"), &[h])).rope(1);
+        let k = get(0)
+            .rms(self.w(&format!("{p}.knorm"), &[h]))
+            .op(c"rope", &[1, past]);
+        let k = self.extend(k, slot + 1, 2);
+        let value = self.extend(get(1), slot + 2, 2);
         let rep = |a: T<'g>| a.op(c"repeat", &[HEADS / KV, 1]);
         let y = (q.mm(rep(k).t()).scale(1. / (h as f32).sqrt()) + mask)
             .softmax()
-            .mm(rep(get(1)));
+            .mm(rep(value));
         (y.swap(1, 2).view(&[b, t, d]) * lin("gate", d).sigmoid())
             .linear(self.w(&format!("{p}.out"), &[d, d]))
     }
     fn moe(&self, x: T<'g>, p: &str) -> (T<'g>, T<'g>) {
         let (d, f, n) = (self.d, self.f, self.b * self.t);
-        let flat = x.view(&[n, d]);
-        let probs = flat
-            .linear(self.w(&format!("{p}.router"), &[EXPERTS, d]))
-            .softmax();
-        let ids = probs.scale(-1.).order().slice(-1, 0, 2);
-        let w = probs.pair(c"gather", ids, &[]);
-        let weights = w / w.sum(1).view(&[n, 1]);
-        let ids = ids.view(&[n * 2]);
-        let counts = ids
-            .view(&[2 * n, 1])
-            .pair(c"eq", self.g.range(EXPERTS), &[])
-            .mean(0);
-        let balance = (probs.mean(0) * counts).sum(0).scale(EXPERTS as f32);
-        let order = ids.order();
-        let sorted = ids.take(order);
-        let rows = flat.take(order.op(c"div2", &[])).view(&[2 * n, 1, d]);
+        let (routed, balance) = if self.size.dense() {
+            let width = 2 * f;
+            let a = x.linear(self.w(&format!("{p}.dense.up"), &[2 * width, d]));
+            let y = (a.chunk(0, width).silu() * a.chunk(1, width))
+                .linear(self.w(&format!("{p}.dense.down"), &[d, width]));
+            (y, self.g.constant(0.))
+        } else {
+            let flat = x.view(&[n, d]);
+            let probs = flat
+                .linear(self.w(&format!("{p}.router"), &[EXPERTS, d]))
+                .softmax();
+            let ids = probs.scale(-1.).order().slice(-1, 0, 2);
+            let w = probs.pair(c"gather", ids, &[]);
+            let weights = w / w.sum(1).view(&[n, 1]);
+            let ids = ids.view(&[n * 2]);
+            let counts = ids
+                .view(&[2 * n, 1])
+                .pair(c"eq", self.g.range(EXPERTS), &[])
+                .mean(0);
+            let balance = (probs.mean(0) * counts).sum(0).scale(EXPERTS as f32);
+            let order = ids.order();
+            let sorted = ids.take(order);
+            let rows = flat.take(order.op(c"div2", &[])).view(&[2 * n, 1, d]);
+            let glu = |a: T<'g>| a.chunk(0, f).silu() * a.chunk(1, f);
+            let up = self.w(&format!("{p}.experts.up"), &[EXPERTS, 2 * f, d]);
+            let down = self.w(&format!("{p}.experts.down"), &[EXPERTS, d, f]);
+            let mix = glu(rows.routed(up, sorted))
+                .routed(down, sorted)
+                .take(order.order())
+                .view(&[n, 2, d]);
+            let routed = (mix * weights.view(&[n, 2, 1]))
+                .sum(1)
+                .view(&[self.b, self.t, d]);
+            (routed, balance)
+        };
         let glu = |a: T<'g>| a.chunk(0, f).silu() * a.chunk(1, f);
-        let up = self.w(&format!("{p}.experts.up"), &[EXPERTS, 2 * f, d]);
-        let down = self.w(&format!("{p}.experts.down"), &[EXPERTS, d, f]);
-        let mix = glu(rows.routed(up, sorted))
-            .routed(down, sorted)
-            .take(order.order())
-            .view(&[n, 2, d]);
-        let routed = (mix * weights.view(&[n, 2, 1]))
-            .sum(1)
-            .view(&[self.b, self.t, d]);
         let shared = glu(x.linear(self.w(&format!("{p}.shared.up"), &[2 * f, d])))
             .linear(self.w(&format!("{p}.shared.down"), &[d, f]));
         let gate = x
@@ -289,7 +385,7 @@ impl<'g> Model<'g> {
         let token = emb.take(self.g.input());
         // Read once per input. Both depth passes share the same causal state.
         #[cfg(feature = "v11")]
-        let token = {
+        let token = if self.size.memory() {
             let memory = self.w("ngrams.table", &[8 * 65536, 32]).op(c"memory", &[]);
             let gate = token
                 .linear(self.w("ngrams.gate", &[8, d]))
@@ -299,18 +395,21 @@ impl<'g> Model<'g> {
                 .view(&[self.b, self.t, 256])
                 .linear(self.w("ngrams.project", &[d, 256]));
             token + update
+        } else {
+            token
         };
         let mut s = token.view(&[self.b, self.t, 1, d]).op(c"repeat", &[4, 2]);
         let mut aux = self.g.constant(0.);
-        for _ in 0..PASSES {
+        for pass in 0..PASSES {
             for i in 0..LAYERS {
+                let slot = 3 * (pass * LAYERS + i) as i32;
                 let prefix = format!("layers.{i}");
                 let x = self.read(s, &format!("{prefix}.read1"));
                 let mix = format!("{prefix}.mix");
                 let y = if i % 4 == 3 {
-                    self.attention(x, &mix, self.hybrid && i == LAYERS - 1)
+                    self.attention(x, &mix, self.hybrid && i == LAYERS - 1, slot)
                 } else {
-                    self.delta(x, &mix)
+                    self.delta(x, &mix, slot)
                 };
                 s = self.write(s, y, &format!("{prefix}.write1"));
                 let (y, loss) = self.moe(
@@ -334,6 +433,20 @@ impl<'g> Model<'g> {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+    #[test]
+    #[cfg(feature = "v11")]
+    fn variants() {
+        for (s, n) in [
+            (Size::C00, 83068544 - 8 * (6 * 3 * 544 * 512 + 512 * 8)),
+            (Size::C01, 99980928 - 8 * (6 * 3 * 544 * 512 + 512 * 8)),
+            (Size::C10, 83068544),
+            (Size::C11, 99980928),
+        ] {
+            let g = Graph::default();
+            Model::new(&g, s, 1, 32).build(false);
+            assert_eq!(g.count(), n);
+        }
+    }
     #[test]
     fn shared_parameters_and_decode_layout() {
         for (size, total) in [

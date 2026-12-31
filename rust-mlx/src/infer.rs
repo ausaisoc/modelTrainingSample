@@ -58,6 +58,18 @@ pub struct Options {
     chat: bool,
     #[arg(long)]
     tokenizer: Option<PathBuf>,
+    /// Force the full reference graph in persistent mode.
+    #[arg(long)]
+    fixed_context: bool,
+    /// Experimental prompt-dependent graph capacity in persistent mode.
+    #[arg(long,conflicts_with_all=["fixed_context","chunk_cache"])]
+    adaptive_context: bool,
+    /// Reuse completed 32-token blocks for one document or dialogue.
+    #[arg(long, conflicts_with = "fixed_context")]
+    chunk_cache: bool,
+    /// Read JSON system and message histories ending with a reader turn.
+    #[arg(long, requires = "chat")]
+    dialogue: bool,
 }
 
 pub fn tokenizer(path: &Path) -> Result<Tokenizer> {
@@ -167,18 +179,29 @@ fn sample(logits: &[f32], temperature: f32, k: usize, p: f64, rng: &mut StdRng) 
 fn generate(
     o: &Options,
     tok: &Tokenizer,
-    engine: &Engine,
+    engine: &mut Engine,
     text: &str,
     rng: &mut StdRng,
 ) -> Result<()> {
-    let mut ids = encode(tok, text, o.chat)?;
+    let mut ids = if o.dialogue {
+        crate::instruct::prompt(tok, &serde_json::from_str(text)?)?
+    } else {
+        encode(tok, text, o.chat)?
+    };
     let n = ids.len();
     ensure!(
         n > 0 && n + o.tokens <= CONTEXT as usize,
         "empty prompt or prompt and generation exceed 512 tokens"
     );
     let begin = Instant::now();
-    let mut logits = engine.logits(&ids)?;
+    if o.adaptive_context {
+        engine.resize_decode((n + o.tokens).next_multiple_of(32) as i32)?;
+    }
+    let mut logits = if o.chunk_cache {
+        engine.cached_logits(&ids, o.dialogue, true)?
+    } else {
+        engine.prefix_logits(&ids, o.dialogue)?
+    };
     let prefill = begin.elapsed();
     let start = Instant::now();
     for j in 0..o.tokens {
@@ -193,7 +216,11 @@ fn generate(
         }
         ids.push(id);
         if j + 1 < o.tokens {
-            logits = engine.logits(&ids)?;
+            logits = if o.chunk_cache {
+                engine.cached_logits(&ids, o.dialogue, false)?
+            } else {
+                engine.prefix_logits(&ids, o.dialogue)?
+            };
         }
     }
     let elapsed = start.elapsed().as_secs_f64();
@@ -247,8 +274,16 @@ pub fn run(mut o: Options) -> Result<()> {
             "V1.1 checkpoint/tokenizer mismatch"
         );
     }
+    ensure!(
+        !o.chunk_cache || (cfg!(feature = "v11") && size.isolated()),
+        "cache requires V1.1 isolated layout"
+    );
     let mut rng = StdRng::seed_from_u64(o.seed);
-    let t = if let Some(s) = &o.prompt {
+    let t = if let Some(s) = o
+        .prompt
+        .as_ref()
+        .filter(|_| !o.dialogue && !o.fixed_context)
+    {
         let n = encode(&tok, s, o.chat)?.len();
         ensure!(
             n > 0 && n + o.tokens <= CONTEXT as usize,
@@ -258,7 +293,7 @@ pub fn run(mut o: Options) -> Result<()> {
     } else {
         CONTEXT
     };
-    let model = Engine::new(
+    let mut model = Engine::new(
         size,
         1,
         t,
@@ -268,7 +303,7 @@ pub fn run(mut o: Options) -> Result<()> {
         "",
     )?;
     if let Some(text) = &o.prompt {
-        return generate(&o, &tok, &model, text, &mut rng);
+        return generate(&o, &tok, &mut model, text, &mut rng);
     }
     for line in io::stdin().lock().lines() {
         let s = line?;
@@ -276,7 +311,11 @@ pub fn run(mut o: Options) -> Result<()> {
             break;
         }
         if !s.is_empty() {
-            generate(&o, &tok, &model, &s, &mut rng)?;
+            if !o.dialogue && encode(&tok, &s, o.chat)?.len() + o.tokens > CONTEXT as usize {
+                eprintln!("request exceeds 512 tokens");
+                continue;
+            }
+            generate(&o, &tok, &mut model, &s, &mut rng)?;
         }
     }
     Ok(())

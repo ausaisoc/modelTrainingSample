@@ -36,7 +36,7 @@ pub struct Config {
     version: u32,
     pub size: Size,
     pub chat: bool,
-    step: u64,
+    pub step: u64,
     context: i32,
     vocab_size: i32,
     pub tokenizer_sha256: String,
@@ -50,7 +50,7 @@ struct Manifest {
 }
 
 // Read only the bounded SafeTensors header. MLX checks the tensor shapes and dtypes.
-fn metadata(mut input: impl Read) -> Result<Value> {
+pub(crate) fn metadata(mut input: impl Read) -> Result<Value> {
     let mut len = [0; 8];
     input.read_exact(&mut len)?;
     let len = u64::from_le_bytes(len);

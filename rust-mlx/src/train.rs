@@ -59,6 +59,13 @@ pub struct Options {
     stop_after: Option<usize>,
     #[arg(long)]
     resume: bool,
+    /// Start a new continuation with fresh Adam state, or resume its own checkpoint.
+    #[arg(long, requires = "parent_sha256")]
+    parent: Option<PathBuf>,
+    #[arg(long, requires = "parent")]
+    parent_sha256: Option<String>,
+    #[arg(long, default_value_t = 0.00001, requires = "parent")]
+    continuation_lr: f64,
 }
 pub fn read(path: &Path, split: &str, meta: &Value) -> Result<Vec<u16>> {
     let data = fs::read(path.join(format!("{split}.bin")))?;
@@ -118,6 +125,17 @@ pub fn evaluate(model: &mut Engine, data: &[u16], b: usize) -> Result<f32> {
     }
     Ok(ce)
 }
+fn continuation_lr(step: usize, total: usize, peak: f64) -> f32 {
+    let warm = total.div_ceil(20);
+    let factor = if step <= warm {
+        step as f64 / warm as f64
+    } else {
+        let phase = (step - warm) as f64 / (total - warm) as f64;
+        0.55 + 0.45 * (std::f64::consts::PI * phase).cos()
+    };
+    (peak * factor) as f32
+}
+
 pub fn run(o: Options) -> Result<()> {
     let b = o.batch;
     ensure!(
@@ -139,26 +157,75 @@ pub fn run(o: Options) -> Result<()> {
     let n = (ids.len() - 1) / LENGTH;
     ensure!(n >= WINDOWS);
     let total = n.div_ceil(WINDOWS);
-    let recipe=json!({"version":1,"model":format!("{:?}",o.size),"seed":o.seed,"windows":WINDOWS,
-        "batch":b,"length":LENGTH,"steps":total,"data":meta,"precision":"fp32","peak_lr":0.0003,"balance":0.01}).to_string();
+    let mut recipe = json!({"version":1,"model":format!("{:?}",o.size),"seed":o.seed,"windows":WINDOWS,
+        "batch":b,"length":LENGTH,"steps":total,"data":meta,"precision":"fp32","peak_lr":0.0003,"balance":0.01});
+    let mut source = "";
+    if let Some(parent) = &o.parent {
+        ensure!(cfg!(feature = "v11") && o.size.isolated() && total >= 2);
+        ensure!(
+            o.continuation_lr.is_finite() && o.continuation_lr > 0. && o.continuation_lr <= 0.00002
+        );
+        let sha = crate::instruct::digest(parent)?;
+        ensure!(
+            Some(&sha) == o.parent_sha256.as_ref(),
+            "parent checksum mismatch"
+        );
+        let base = crate::bundle::checkpoint_config(parent)?;
+        let header = crate::bundle::metadata(File::open(parent)?)?;
+        let original: Value = serde_json::from_str(header["recipe"].as_str().unwrap())?;
+        ensure!(
+            !base.chat
+                && base.size == o.size
+                && base.tokenizer_sha256 == meta["tokenizer"]
+                && original["steps"] == base.step,
+            "expected complete matching base"
+        );
+        ensure!(
+            ids.len() == total * WINDOWS * LENGTH + 1
+                && meta["steps"] == total
+                && meta["stage"].is_string(),
+            "incomplete continuation stream"
+        );
+        recipe["parent_sha256"] = json!(sha);
+        recipe["peak_lr"] = json!(o.continuation_lr);
+        recipe["schedule"] = json!("ordered-cosine-5pct-v1");
+        source = parent
+            .to_str()
+            .ok_or_else(|| anyhow::anyhow!("parent path"))?;
+    } else {
+        ensure!(meta.get("stage").is_none(), "continuation requires parent");
+    }
+    let recipe = recipe.to_string();
     let mut model = Engine::new(
         o.size,
         b as i32,
         CONTEXT,
         o.seed,
         false,
-        if o.resume { path.to_str().unwrap() } else { "" },
-        &recipe,
+        if o.resume {
+            path.to_str().unwrap()
+        } else {
+            source
+        },
+        if o.resume { &recipe } else { "" },
     )?;
     let start = model.step;
+    ensure!(o.resume || start == 0);
     let end = o.stop_after.unwrap_or(total).min(total);
     ensure!(start <= end && end > 0);
-    let mut order = shuffled(n, o.seed);
+    let mut order = if o.parent.is_some() {
+        (0..n).collect()
+    } else {
+        shuffled(n, o.seed)
+    };
     // A full step may need a few windows from the next shuffle.
     if !n.is_multiple_of(WINDOWS) {
         order.extend_from_slice(&shuffled(n, o.seed.wrapping_add(1))[..WINDOWS - n % WINDOWS]);
     }
     println!("MLX Metal FP32 {:?} from {start} to {end} of {total} | {b} x {} x {LENGTH} | train={} validation={}",o.size,WINDOWS/b,ids.len(),val.len());
+    if start == end {
+        return Ok(());
+    }
     let mut log = File::create(o.run.join(format!("metrics-from-{start}.csv")))?;
     writeln!(
         log,
@@ -177,7 +244,11 @@ pub fn run(o: Options) -> Result<()> {
             aux += z * scale;
         }
         let step = i + 1;
-        let rate = lr(step, total);
+        let rate = if o.parent.is_some() {
+            continuation_lr(step, total, o.continuation_lr)
+        } else {
+            lr(step, total)
+        };
         let [norm, peak] = model.update(rate)?;
         let save = step == end || step == 10 || step % o.interval == 0;
         if step == start + 1 || step % 10 == 0 || save {
@@ -211,6 +282,11 @@ pub fn run(o: Options) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn child_schedule() {
+        assert!((continuation_lr(42, 832, 1e-5) - 1e-5).abs() < 1e-10);
+        assert!((continuation_lr(832, 832, 1e-5) - 1e-6).abs() < 1e-10);
+    }
     #[test]
     fn windows_and_resume() {
         let data: Vec<u16> = (0..1025).collect();

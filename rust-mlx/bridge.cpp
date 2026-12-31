@@ -3,6 +3,7 @@
 #include <cmath>
 #include <mlx/mlx.h>
 #include <numeric>
+#include <unordered_map>
 #include <stdexcept>
 #include <string_view>
 using namespace mlx::core;
@@ -14,6 +15,7 @@ struct Op {
   float scalar;
 };
 struct State {
+  std::unordered_map<int, array> prefix;
   Arrays w, m, v, grad;
   std::vector<std::string> names;
   SafetensorsLoad loaded;
@@ -101,7 +103,7 @@ static array op(const Op &o, const Arrays &v, const Arrays &w,
   if (tag == "rms")
     return fast::rms_norm(x, y, 1e-6f);
   if (tag == "rope")
-    return fast::rope(x, x.shape(-1), false, 10000.f, float(d[0]), 0);
+    return fast::rope(x, x.shape(-1), false, 10000.f, float(d[0]), d[1]);
   if (tag == "order")
     return stop_gradient(argsort(x, -1));
   if (tag == "relu")
@@ -170,9 +172,10 @@ const char *open_model(State **ptr, uint64_t seed, const char *file,
   }
   END;
 }
+void clear_prefix(State *s) { s->prefix.clear(); }
 void close_model(State *s) { delete s; }
 const char *parameter(State *s, const char *name, const int32_t *axes,
-                      float stdev) {
+                      float stdev, uint64_t init_seed, bool paired) {
   TRY {
     Shape shape = dims(axes);
     auto &loaded = s->loaded.first;
@@ -183,6 +186,7 @@ const char *parameter(State *s, const char *name, const int32_t *axes,
         throw std::runtime_error("missing or invalid tensor " + key);
       return it->second;
     };
+    if (paired && loaded.empty()) random::seed(init_seed);
     auto w = !loaded.empty() ? get(name)
              : stdev == 0    ? ones(shape)
                              : random::normal(shape, 0.f, stdev);
@@ -233,8 +237,11 @@ const char *save_state(State *s, const char *path, const char *recipe) {
 // Rust.
 const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
                     const int32_t *labels, const int32_t *memory, int batch, int time, int last,
-                    float scale, bool masked, bool per_row, float *out) {
+                    float scale, bool masked, bool per_row, int vocab, bool dialogue, float balance, const float *ref_nll, float *out) {
   TRY {
+    if (ref_nll && (s->decode || !masked || !dialogue || per_row || last >= 0 ||
+                    !labels || batch % 2 || !(scale > 0)))
+      throw std::runtime_error("invalid DPO mode");
     if (per_row && (!masked || scale != 0 || last >= 0 || !labels))
       throw std::runtime_error("invalid option scoring mode");
     auto input = array(tokens, {batch, time}, int32);
@@ -243,7 +250,23 @@ const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
       Arrays v;
       v.reserve(n);
       for (size_t i = 0; i + 1 < n; ++i) {
-        v.push_back(op(ops[i], v, w, input, slots, last, masked));
+        auto &node = ops[i];
+        std::string_view tag(node.tag);
+        if (tag == "prefix" || tag == "commit") {
+          if (!s->decode || last < 0)
+            throw std::runtime_error("invalid cache mode");
+          if (tag == "prefix") {
+            v.push_back(s->prefix.at(node.d[0]));
+          } else {
+            // Never retain activations for padded positions.
+            auto value = v.at(node.x);
+            if (last + 1 == time)
+              s->prefix.insert_or_assign(node.d[0], value);
+            v.push_back(value);
+          }
+        } else {
+          v.push_back(op(node, v, w, input, slots, last, dialogue));
+        }
       }
       auto &result = ops[n - 1];
       auto logits = v.at(result.x);
@@ -254,13 +277,22 @@ const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
       if (masked) {
         auto mask = astype(targets >= 0, float32);
         auto losses = fast::cross_entropy(logits, maximum(targets, array(0)));
+        if (ref_nll) {
+          // First half chosen, second half rejected. Sum over response tokens
+          // including EOS. The host-supplied reference is outside autodiff.
+          auto reward = (array(ref_nll, {batch}, float32) - sum(losses * mask, 1)) * scale;
+          auto halves = split(reward, 2, 0);
+          auto margin = halves[0] - halves[1];
+          auto loss = mean(logaddexp(array(0.f), negative(margin)));
+          return {loss, loss, mean(margin)};
+        }
         if (per_row)
           return {sum(losses * mask, 1)};
         auto ce = sum(losses * mask) / sum(mask);
-        return {ce * scale, ce, aux};
+        return {(ce + aux * balance) * scale, ce, aux};
       }
       auto ce = mean(fast::cross_entropy(logits, targets));
-      return {(ce + aux * 0.01f) * scale, ce, aux};
+      return {(ce + aux * balance) * scale, ce, aux};
     };
     Arrays values;
     if (scale > 0) {
@@ -282,15 +314,23 @@ const char *execute(State *s, const Op *ops, size_t n, const int32_t *tokens,
       values = graph(s->w);
     if (last >= 0) {
       auto a = contiguous(values[0]);
-      if (a.size() != (memory ? 16384u : 50000u) || a.dtype() != float32)
+      if (a.size() != static_cast<size_t>(vocab) || a.dtype() != float32)
         throw std::runtime_error("wrong logits shape");
-      eval(a);
+      Arrays ready{a};
+      if (last + 1 == time)
+        for (auto &entry : s->prefix)
+          ready.push_back(entry.second);
+      eval(ready);
       std::copy_n(a.data<float>(), a.size(), out);
     } else if (per_row) {
       auto a = contiguous(values.at(0));
       if (a.size() != static_cast<size_t>(batch) || a.dtype() != float32)
         throw std::runtime_error("unexpected score shape");
-      eval(a);
+      Arrays ready{a};
+      if (last + 1 == time)
+        for (auto &entry : s->prefix)
+          ready.push_back(entry.second);
+      eval(ready);
       std::copy_n(a.data<float>(), a.size(), out);
     } else {
       out[0] = values.at(1).item<float>();

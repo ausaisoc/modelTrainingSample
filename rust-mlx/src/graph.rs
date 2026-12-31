@@ -137,9 +137,6 @@ impl<'g> T<'g> {
     pub fn rms(self, w: Self) -> Self {
         self.pair(c"rms", w, &[])
     }
-    pub fn rope(self, stride: i32) -> Self {
-        self.op(c"rope", &[stride])
-    }
     pub fn order(self) -> Self {
         self.op(c"order", &[])
     }

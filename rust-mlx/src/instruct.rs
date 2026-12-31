@@ -32,6 +32,14 @@ pub struct Tune {
     resume: bool,
     #[arg(long)]
     stop_after: Option<usize>,
+    #[arg(long, default_value=train::CHAT_ROOT)]
+    chat_root: PathBuf,
+    #[arg(long, default_value=train::TEXT_ROOT)]
+    replay_root: PathBuf,
+    #[arg(long, requires = "replay")]
+    second_stage: bool,
+    #[arg(long, default_value_t = 42)]
+    seed: u64,
 }
 #[derive(clap::Args)]
 pub struct Score {
@@ -42,6 +50,10 @@ pub struct Score {
     /// Number of held-out conversations. Omit for the full validation set.
     #[arg(long)]
     limit: Option<usize>,
+    #[arg(long, default_value=train::CHAT_ROOT)]
+    chat_root: PathBuf,
+    #[arg(long)]
+    full_text: bool,
 }
 struct Example {
     fact: bool,
@@ -49,11 +61,51 @@ struct Example {
     labels: Vec<i32>,
     targets: usize,
 }
-fn example(tok: &Tokenizer, r: &Value) -> Result<Example> {
+fn system(tok: &Tokenizer, r: &Value) -> Result<Vec<u32>> {
     let mut ids = vec![];
-    let mut labels = vec![];
+    if let Some(s) = r.get("system") {
+        let text = s.as_str().context("invalid system")?;
+        ensure!(cfg!(feature = "v11") && !text.is_empty());
+        for part in ["system: ", text, " "] {
+            ids.extend(encode(tok, part, false)?);
+        }
+    }
+    Ok(ids)
+}
+
+pub fn prompt(tok: &Tokenizer, r: &Value) -> Result<Vec<u32>> {
+    let mut ids = system(tok, r)?;
+    let msgs = r["messages"].as_array().context("missing messages")?;
+    ensure!(cfg!(feature = "v11") && msgs.len() % 2 == 1);
+    for (i, m) in msgs.iter().enumerate() {
+        let answer = i % 2 == 1;
+        ensure!(m["role"] == if answer { "assistant" } else { "user" });
+        ids.extend(encode(tok, if answer { TUTOR } else { READER }, false)?);
+        ids.extend(encode(
+            tok,
+            m["content"].as_str().context("content")?,
+            false,
+        )?);
+        if answer {
+            ids.push(2);
+        }
+    }
+    ids.extend(encode(tok, TUTOR, false)?);
+    Ok(ids)
+}
+
+fn example(tok: &Tokenizer, r: &Value) -> Result<Example> {
+    let mut ids: Vec<i32> = system(tok, r)?.into_iter().map(|x| x as i32).collect();
+    let mut labels = vec![-100; ids.len()];
     let messages = r["messages"].as_array().context("missing turns")?;
     ensure!(!messages.is_empty() && messages.len().is_multiple_of(2));
+    let target = if let Some(t) = r.get("target_turn") {
+        ensure!(t.as_u64() == Some((messages.len() - 1) as u64));
+        Some(messages.len() - 1)
+    } else {
+        ensure!(ids.is_empty());
+        None
+    };
     for (i, m) in messages.iter().enumerate() {
         let answer = i % 2 == 1;
         ensure!(m["role"] == if answer { "assistant" } else { "user" });
@@ -70,6 +122,9 @@ fn example(tok: &Tokenizer, r: &Value) -> Result<Example> {
                 "noncanonical chat body"
             );
         }
+        if target == Some(i) && r.get("target_start").is_some() {
+            ensure!(r["target_start"] == ids.len(), "incorrect target start");
+        }
         let mut part = encode(tok, content, false)?;
         if answer {
             part.push(2);
@@ -78,7 +133,11 @@ fn example(tok: &Tokenizer, r: &Value) -> Result<Example> {
         }
         for n in part {
             ids.push(n as i32);
-            labels.push(if answer { n as i32 } else { -100 });
+            labels.push(if answer && target.is_none_or(|k| k == i) {
+                n as i32
+            } else {
+                -100
+            });
         }
     }
     let targets = labels.iter().filter(|&&x| x >= 0).count();
@@ -111,8 +170,7 @@ fn metadata(path: &Path) -> Result<Value> {
     train::verify_metadata(&meta)?;
     Ok(meta)
 }
-fn chats(split: &str, limit: Option<usize>) -> Result<(Vec<Example>, Value)> {
-    let root = Path::new(train::CHAT_ROOT);
+fn chats(root: &Path, split: &str, limit: Option<usize>) -> Result<(Vec<Example>, Value)> {
     let meta = metadata(root)?;
     let tok = tokenizer(Path::new(DEFAULT_TOKENIZER))?;
     let path = root.join(format!("{split}.jsonl"));
@@ -133,8 +191,22 @@ fn chats(split: &str, limit: Option<usize>) -> Result<(Vec<Example>, Value)> {
     Ok((rows, meta))
 }
 #[cfg(feature = "v11")]
+pub fn audit(root: &Path) -> Result<()> {
+    for name in ["train", "val"] {
+        let (data, meta) = chats(root, name, None)?;
+        println!(
+            "{} {} examples={} targets={}",
+            root.display(),
+            name,
+            data.len(),
+            meta[name]["target_tokens"]
+        );
+    }
+    Ok(())
+}
+#[cfg(feature = "v11")]
 pub fn validate_chat(split: &str) -> Result<Vec<u16>> {
-    let (rows, meta) = chats(split, None)?;
+    let (rows, meta) = chats(Path::new(train::CHAT_ROOT), split, None)?;
     let p = Path::new(train::CHAT_ROOT).join(format!("{split}.bin"));
     ensure!(digest(&p)? == meta[split]["inputs_sha256"]);
     let raw = fs::read(p)?;
@@ -161,6 +233,27 @@ pub(crate) fn digest(path: &Path) -> Result<String> {
     std::io::copy(&mut File::open(path)?, &mut hash)?;
     Ok(format!("{:x}", hash.finalize()))
 }
+fn full_score(engine: &mut Engine, ids: &[u16]) -> Result<Value> {
+    let mut nll = 0.;
+    let mut count = 0;
+    while count + 1 < ids.len() {
+        let n = (ids.len() - 1 - count).min(B * T);
+        let mut x = vec![1; B * T];
+        let mut y = vec![-100; B * T];
+        for j in 0..n {
+            x[j] = ids[count + j] as i32;
+            y[j] = ids[count + j + 1] as i32;
+        }
+        let ce = engine.objective(&x, &y, 0., false)?[0];
+        nll += ce as f64 * n as f64;
+        count += n;
+    }
+    ensure!(count > 0);
+    Ok(
+        json!({"targets":count,"nll":nll,"ce":nll/count as f64,"perplexity":(nll/count as f64).exp()}),
+    )
+}
+
 pub fn score(o: Score) -> Result<()> {
     let root = Path::new(crate::train::TEXT_ROOT);
     let meta = metadata(root)?;
@@ -178,6 +271,19 @@ pub fn score(o: Score) -> Result<()> {
         o.checkpoint.to_str().context("invalid path")?,
         "",
     )?;
+    let full = if o.full_text {
+        let facts = meta["val"]["files"]["facts"]
+            .as_u64()
+            .context("missing facts")? as usize;
+        ensure!(facts > 1 && facts < val.len());
+        let (ordinary, local) = val.split_at(val.len() - facts);
+        Some(
+            json!({"all":full_score(&mut engine,&val)?,"general":full_score(&mut engine,ordinary)?,
+            "facts":full_score(&mut engine,local)?}),
+        )
+    } else {
+        None
+    };
     let text_ce = train::evaluate(&mut engine, &val, B)?;
     let mut by_source = json!({});
     let mut offset = 0;
@@ -201,7 +307,7 @@ pub fn score(o: Score) -> Result<()> {
         offset += length;
     }
     ensure!(offset == val.len());
-    let (rows, _) = chats("val", o.limit)?;
+    let (rows, _) = chats(&o.chat_root, "val", o.limit)?;
     let (mut total, mut n) = (0., 0);
     for examples in rows.chunks(B) {
         let (x, y, count) = batch(&examples.iter().collect::<Vec<_>>());
@@ -229,6 +335,9 @@ pub fn score(o: Score) -> Result<()> {
     if cfg!(feature = "v11") {
         report["held_out_fact_replies"] = fact_score;
     }
+    if let Some(v) = full {
+        report["full_text"] = v;
+    }
     println!("{report}");
     Ok(())
 }
@@ -252,17 +361,32 @@ pub fn tune(o: Tune) -> Result<()> {
         "use --resume with a saved chat state or choose a new run"
     );
     ensure!(path != o.base);
-    let (rows, meta) = chats("train", None)?;
+    let (rows, meta) = chats(&o.chat_root, "train", None)?;
     if cfg!(feature = "v11") {
         let base = crate::bundle::checkpoint_config(&o.base)?;
         ensure!(
-            !base.chat && base.size == o.size && meta["tokenizer"] == base.tokenizer_sha256,
+            base.chat == o.second_stage
+                && base.size == o.size
+                && meta["tokenizer"] == base.tokenizer_sha256,
             "base checkpoint does not match chat tokenizer"
+        );
+    }
+    if meta.get("stage").is_some() {
+        let header = crate::bundle::metadata(File::open(&o.base)?)?;
+        let parent: Value =
+            serde_json::from_str(header["recipe"].as_str().context("parent recipe")?)?;
+        ensure!(
+            header["step"]
+                .as_str()
+                .context("parent step")?
+                .parse::<u64>()?
+                == parent["steps"],
+            "incomplete parent"
         );
     }
     let per = rows.len().div_ceil(B);
     let epochs = if o.replay { 1 } else { 2 };
-    let text_root = Path::new(crate::train::TEXT_ROOT);
+    let text_root = &o.replay_root;
     let text_meta = if o.replay {
         metadata(text_root)?
     } else {
@@ -274,7 +398,7 @@ pub fn tune(o: Tune) -> Result<()> {
         vec![]
     };
     let text_order = if o.replay {
-        train::shuffled((natural.len() - 1) / T, 1337)
+        train::shuffled((natural.len() - 1) / T, o.seed.wrapping_add(1295))
     } else {
         vec![]
     };
@@ -287,8 +411,11 @@ pub fn tune(o: Tune) -> Result<()> {
         !o.replay || text_order.len() >= B * (per / 5),
         "insufficient replay data"
     );
+    let peak = if o.second_stage { 0.000005 } else { 0.00002 };
+    ensure!(!o.second_stage || (cfg!(feature = "v11") && meta["ordered"] == true));
+    ensure!(o.second_stage || meta["ordered"] != true);
     let recipe = json!({"version":1,"base_sha256":digest(&o.base)?,"chat":meta,"steps":total,
-        "size":format!("{:?}",o.size),"batch":B,"seed":42,"epochs":epochs,"peak_lr":0.00002,"replay":text_meta})
+        "size":format!("{:?}",o.size),"batch":B,"seed":o.seed,"epochs":epochs,"peak_lr":peak,"replay":text_meta})
     .to_string();
     let source = if o.resume { &path } else { &o.base };
     let mut model = Engine::new(
@@ -317,7 +444,11 @@ pub fn tune(o: Tune) -> Result<()> {
             let epoch = i / per;
             let pos = i % per;
             if order.is_empty() || pos == 0 {
-                order = train::shuffled(rows.len(), 42 + epoch as u64);
+                order = if o.second_stage {
+                    (0..rows.len()).collect()
+                } else {
+                    train::shuffled(rows.len(), o.seed.wrapping_add(epoch as u64))
+                };
             }
             let slice = &order[pos * B..((pos + 1) * B).min(rows.len())];
             let examples: Vec<_> = slice.iter().map(|&j| &rows[j]).collect();
@@ -326,7 +457,7 @@ pub fn tune(o: Tune) -> Result<()> {
         };
         let step = index + 1;
         let [loss, _] = model.loss(&x, &y, 1.)?;
-        model.update(train::lr(step, total) / 15.)?;
+        model.update(train::lr(step, total) / if o.second_stage { 60. } else { 15. })?;
         if step <= 6 || step % 10 == 0 || step == end {
             println!("step {step}/{total} {kind}_ce={loss:.5}");
         }
