@@ -5,8 +5,13 @@
 | Run | Code | Latest measurements |
 |---|---|---|
 | V1 quantisation | [Fit, run and score the mixed packs](../quantisation/) | [Accuracy and perplexity](../trainingNotes/quantisation.md) · [Results file](v1-quantisation.json) |
+| V1.1 | [Scorer](../quantisation/zero_shot.py) | [January supervised run and paired scores](v1.1.md) |
 | V1.5 | [350M Rust trainer](https://github.com/ausaisoc/modelTrainingSample/blob/port/rust-mlx-v1.5/rust-mlx/V15.md) | [V1.5 validation and chat](https://github.com/ausaisoc/modelTrainingSample/blob/port/rust-mlx-v1.5/benchmarks/v1.5.md) |
 | V2 | [Low-rank adaptation pilot](https://github.com/ausaisoc/modelTrainingSample/blob/port/rust-mlx-v2/v2/README.md) | [V2 before and after adaptation](https://github.com/ausaisoc/modelTrainingSample/blob/port/rust-mlx-v2/benchmarks/v2.md) |
+
+## Training status on 1 January 2027
+
+At 09:24 AEDT the two active continuations were V1.5 mixed pretraining (47,320 of 122,071 updates logged, 47,300 saved) and V2.1 supervised training (67 of 147 updates, 81,876 conversations, five of eleven experts active). The V2 link above describes the completed dense pilot. The two active runs have different schedules and their update counts are not comparable.
 
 ## Update a report
 

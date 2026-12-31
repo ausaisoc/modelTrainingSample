@@ -1,5 +1,7 @@
 # EscarpmentLLM 100M training notes
 
+[1 January 2027 research update](../benchmarks/v1.1.md) compares V1 chat with December and January V1.1. The V1.1 weights and training data are private.
+
 **Research question.** How did instruction tuning change a small English model's predictions on conversational replies, continuous text and multiple-choice questions?
 
 The largest measured change was on replies. Perplexity fell from 42.12 to 10.58. On continuous text it rose from 34.60 to 50.71. The four headline multiple-choice scores changed by less than 0.3 percentage points each. This is a paired observation from one training run. We cannot attribute the changes to any one part of the tuning recipe.

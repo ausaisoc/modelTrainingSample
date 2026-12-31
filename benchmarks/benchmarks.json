@@ -1,0 +1,417 @@
+{
+  "status": "complete",
+  "shots": 0,
+  "chat_template": false,
+  "max_input_tokens": 512,
+  "v11_questions": 15428,
+  "datasets": {
+    "arc_easy": {
+      "dataset": "allenai/ai2_arc",
+      "revision": "210d026faf9955653af8916fad021475a3f00453",
+      "file": "ARC-Easy/test-00000-of-00001.parquet",
+      "sha256": "4160597d618ae851c7eb04e281574f3f654776216ac6b6641588d64527b47177",
+      "count": 2376
+    },
+    "arc_challenge": {
+      "dataset": "allenai/ai2_arc",
+      "revision": "210d026faf9955653af8916fad021475a3f00453",
+      "file": "ARC-Challenge/test-00000-of-00001.parquet",
+      "sha256": "62f03257e737aed263f55c6abf87c7bb0028a44a6bdd2a26eb1279eb42c1d1e9",
+      "count": 1172
+    },
+    "piqa": {
+      "dataset": "baber/piqa",
+      "revision": "142f6d7367fd9877f0fb3b5734ea6a545f54cdd1",
+      "file": "piqa_validation.parquet",
+      "sha256": "2b17ee1215b1ceb2ddabf4c90a05c5a8b833bef9d207960f57d111c43a2080f3",
+      "count": 1838
+    },
+    "hellaswag": {
+      "dataset": "Rowan/hellaswag",
+      "revision": "218ec52e09a7e7462a5400043bb9a69a41d06b76",
+      "file": "data/validation-00000-of-00001.parquet",
+      "sha256": "899813071e1e95efafec90f856e1987d2150fa4d020fc005df6962c259f660cd",
+      "count": 10042
+    }
+  },
+  "primary_counts": {
+    "arc_easy": "correct",
+    "arc_challenge": "correct_norm",
+    "piqa": "correct",
+    "hellaswag": "correct_norm"
+  },
+  "acc": "Maximum summed continuation log probability.",
+  "acc_norm": "Maximum summed continuation log probability divided by choice length in characters, excluding the separator.",
+  "models": {
+    "V1.1 chat": {
+      "sha256": "518810bf1dc5b21d207db078c246e9c97afd3d73eb7a0ecf970adc91e7416813",
+      "source": "1 January 2027 supervised checkpoint, step 47046. One answer option per forward pass on CPU, FP32, no chat template.",
+      "results": {
+        "tasks": {
+          "arc_easy": {
+            "total": 2376,
+            "correct": 822,
+            "correct_norm": 800,
+            "acc": 0.34595959595959597,
+            "acc_norm": 0.3367003367003367
+          },
+          "arc_challenge": {
+            "total": 1172,
+            "correct": 214,
+            "correct_norm": 260,
+            "acc": 0.1825938566552901,
+            "acc_norm": 0.22184300341296928
+          },
+          "piqa": {
+            "total": 1838,
+            "correct": 1003,
+            "correct_norm": 998,
+            "acc": 0.5457018498367792,
+            "acc_norm": 0.5429815016322089
+          },
+          "hellaswag": {
+            "total": 10042,
+            "correct": 2666,
+            "correct_norm": 2706,
+            "acc": 0.26548496315475006,
+            "acc_norm": 0.26946823341963755
+          }
+        },
+        "options": 58032,
+        "clipped_options": 0
+      }
+    },
+    "V1 chat": {
+      "sha256": "b8e424c2569da4d0d03f761a986021fb427e6be97d13716e1c92e3ad0f7b8333",
+      "results": {
+        "tasks": {
+          "arc_easy": {
+            "total": 2376,
+            "correct": 798,
+            "correct_norm": 754,
+            "acc": 0.33585858585858586,
+            "acc_norm": 0.31734006734006737
+          },
+          "arc_challenge": {
+            "total": 1172,
+            "correct": 217,
+            "correct_norm": 262,
+            "acc": 0.18515358361774745,
+            "acc_norm": 0.2235494880546075
+          },
+          "piqa": {
+            "total": 1838,
+            "correct": 1012,
+            "correct_norm": 971,
+            "acc": 0.5505984766050055,
+            "acc_norm": 0.5282916213275299
+          },
+          "hellaswag": {
+            "total": 10042,
+            "correct": 2646,
+            "correct_norm": 2689,
+            "acc": 0.2634933280223063,
+            "acc_norm": 0.26777534355706034
+          }
+        },
+        "options": 58032,
+        "clipped_options": 0
+      },
+      "revision": "12e995deabbe4d1622686397a9110df3f5aabcac",
+      "source": "Archived option scores recounted on the same questions."
+    },
+    "V1 base": {
+      "sha256": "36835389c52aebc7ca9ab761d6c26604632dcf5a6087caaf5bb2b466482467c7",
+      "results": {
+        "tasks": {
+          "arc_easy": {
+            "total": 2376,
+            "correct": 793,
+            "correct_norm": 773,
+            "acc": 0.33375420875420875,
+            "acc_norm": 0.3253367003367003
+          },
+          "arc_challenge": {
+            "total": 1172,
+            "correct": 214,
+            "correct_norm": 264,
+            "acc": 0.1825938566552901,
+            "acc_norm": 0.22525597269624573
+          },
+          "piqa": {
+            "total": 1838,
+            "correct": 1011,
+            "correct_norm": 966,
+            "acc": 0.5500544069640914,
+            "acc_norm": 0.5255712731229597
+          },
+          "hellaswag": {
+            "total": 10042,
+            "correct": 2643,
+            "correct_norm": 2668,
+            "acc": 0.26319458275243973,
+            "acc_norm": 0.2656841266679944
+          }
+        },
+        "options": 58032,
+        "clipped_options": 0
+      },
+      "revision": "12e995deabbe4d1622686397a9110df3f5aabcac",
+      "source": "Archived option scores recounted on the same questions."
+    },
+    "V1.1 chat (31 December DPO)": {
+      "revision": "fc1689102bc0aa3973c63762c8903412dd7415f9",
+      "sha256": "e3a1ba458c33c9f6af8b1539562a460734a3ba5747af02dea9256a1e0c0b0cf4",
+      "results": {
+        "tasks": {
+          "arc_easy": {
+            "total": 2376,
+            "correct": 838,
+            "correct_norm": 803,
+            "acc": 0.35269360269360267,
+            "acc_norm": 0.33796296296296297
+          },
+          "arc_challenge": {
+            "total": 1172,
+            "correct": 218,
+            "correct_norm": 266,
+            "acc": 0.18600682593856654,
+            "acc_norm": 0.22696245733788395
+          },
+          "piqa": {
+            "total": 1838,
+            "correct": 1005,
+            "correct_norm": 998,
+            "acc": 0.5467899891186072,
+            "acc_norm": 0.5429815016322089
+          },
+          "hellaswag": {
+            "total": 10042,
+            "correct": 2646,
+            "correct_norm": 2697,
+            "acc": 0.2634933280223063,
+            "acc_norm": 0.26857199761003786
+          }
+        },
+        "options": 58032,
+        "clipped_options": 0
+      },
+      "source": "Archived option scores recounted on the same questions."
+    },
+    "SmolLM-135M": {
+      "id": "HuggingFaceTB/SmolLM-135M",
+      "revision": "1d461723eec654e65efdc40cf49301c89c0c92f4",
+      "file": "model.safetensors",
+      "sha256": "c7a387d6fe81ca6dd304aeb809bda3932ff1bbef3ca41c9484502f2f448dc093",
+      "results": {
+        "tasks": {
+          "arc_easy": {
+            "total": 2376,
+            "correct": 1464,
+            "correct_norm": 1342,
+            "acc": 0.6161616161616161,
+            "acc_norm": 0.5648148148148148
+          },
+          "arc_challenge": {
+            "total": 1172,
+            "correct": 305,
+            "correct_norm": 336,
+            "acc": 0.26023890784982934,
+            "acc_norm": 0.28668941979522183
+          },
+          "piqa": {
+            "total": 1838,
+            "correct": 1261,
+            "correct_norm": 1252,
+            "acc": 0.6860718171926007,
+            "acc_norm": 0.6811751904243744
+          },
+          "hellaswag": {
+            "total": 10042,
+            "correct": 3533,
+            "correct_norm": 4278,
+            "acc": 0.351822346146186,
+            "acc_norm": 0.4260107548297152
+          }
+        },
+        "options": 58032,
+        "clipped_options": 0
+      },
+      "source": "https://huggingface.co/au-ai-soc/EscarpmentLLM-100M/blob/12e995deabbe4d1622686397a9110df3f5aabcac/evaluation.json"
+    },
+    "SmolLM2-135M": {
+      "id": "HuggingFaceTB/SmolLM2-135M",
+      "revision": "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
+      "file": "model.safetensors",
+      "sha256": "80521b40281d6ce74e35c9282c22539e75aa0ac8578892b2a59955ef78d55da1",
+      "results": {
+        "tasks": {
+          "arc_easy": {
+            "total": 2376,
+            "correct": 1531,
+            "correct_norm": 1392,
+            "acc": 0.6443602693602694,
+            "acc_norm": 0.5858585858585859
+          },
+          "arc_challenge": {
+            "total": 1172,
+            "correct": 329,
+            "correct_norm": 347,
+            "acc": 0.28071672354948807,
+            "acc_norm": 0.2960750853242321
+          },
+          "piqa": {
+            "total": 1838,
+            "correct": 1258,
+            "correct_norm": 1259,
+            "acc": 0.6844396082698585,
+            "acc_norm": 0.6849836779107725
+          },
+          "hellaswag": {
+            "total": 10042,
+            "correct": 3567,
+            "correct_norm": 4330,
+            "acc": 0.3552081258713404,
+            "acc_norm": 0.4311890061740689
+          }
+        },
+        "options": 58032,
+        "clipped_options": 0
+      },
+      "source": "https://huggingface.co/au-ai-soc/EscarpmentLLM-100M/blob/12e995deabbe4d1622686397a9110df3f5aabcac/evaluation.json"
+    }
+  },
+  "comparison_method": "Exact two-sided McNemar tests on discordant questions. Holm correction within each set of four tasks. Exploratory analysis. Related questions and variation between training seeds are not accounted for.",
+  "v11_vs_v1_chat": {
+    "arc_easy": {
+      "new_only_correct": 259,
+      "reference_only_correct": 235,
+      "both_correct": 563,
+      "neither_correct": 1319,
+      "net_correct": 24,
+      "percentage_points": 1.0101010101010102,
+      "exact_p": 0.3007479161107145,
+      "holm_adjusted_p": 1.0
+    },
+    "arc_challenge": {
+      "new_only_correct": 90,
+      "reference_only_correct": 92,
+      "both_correct": 170,
+      "neither_correct": 820,
+      "net_correct": -2,
+      "percentage_points": -0.17064846416382254,
+      "exact_p": 0.9409380458482176,
+      "holm_adjusted_p": 1.0
+    },
+    "piqa": {
+      "new_only_correct": 152,
+      "reference_only_correct": 161,
+      "both_correct": 851,
+      "neither_correct": 674,
+      "net_correct": -9,
+      "percentage_points": -0.4896626768226333,
+      "exact_p": 0.6512038585495962,
+      "holm_adjusted_p": 1.0
+    },
+    "hellaswag": {
+      "new_only_correct": 697,
+      "reference_only_correct": 680,
+      "both_correct": 2009,
+      "neither_correct": 6656,
+      "net_correct": 17,
+      "percentage_points": 0.1692889862577176,
+      "exact_p": 0.6663569990154005,
+      "holm_adjusted_p": 1.0
+    }
+  },
+  "v11_vs_v1_base": {
+    "arc_easy": {
+      "new_only_correct": 269,
+      "reference_only_correct": 240,
+      "both_correct": 553,
+      "neither_correct": 1314,
+      "net_correct": 29,
+      "percentage_points": 1.2205387205387206,
+      "exact_p": 0.21453646041289132,
+      "holm_adjusted_p": 0.8581458416515653
+    },
+    "arc_challenge": {
+      "new_only_correct": 93,
+      "reference_only_correct": 97,
+      "both_correct": 167,
+      "neither_correct": 815,
+      "net_correct": -4,
+      "percentage_points": -0.3412969283276451,
+      "exact_p": 0.8277787949824293,
+      "holm_adjusted_p": 1.0
+    },
+    "piqa": {
+      "new_only_correct": 155,
+      "reference_only_correct": 163,
+      "both_correct": 848,
+      "neither_correct": 672,
+      "net_correct": -8,
+      "percentage_points": -0.4352557127312296,
+      "exact_p": 0.6947235158086006,
+      "holm_adjusted_p": 1.0
+    },
+    "hellaswag": {
+      "new_only_correct": 835,
+      "reference_only_correct": 797,
+      "both_correct": 1871,
+      "neither_correct": 6539,
+      "net_correct": 38,
+      "percentage_points": 0.3784106751643099,
+      "exact_p": 0.3597304140317529,
+      "holm_adjusted_p": 1.0
+    }
+  },
+  "v11_vs_previous_v11": {
+    "arc_easy": {
+      "new_only_correct": 60,
+      "reference_only_correct": 76,
+      "both_correct": 762,
+      "neither_correct": 1478,
+      "net_correct": -16,
+      "percentage_points": -0.6734006734006734,
+      "exact_p": 0.19818134136296867,
+      "holm_adjusted_p": 0.7927253654518747
+    },
+    "arc_challenge": {
+      "new_only_correct": 18,
+      "reference_only_correct": 24,
+      "both_correct": 242,
+      "neither_correct": 888,
+      "net_correct": -6,
+      "percentage_points": -0.5119453924914675,
+      "exact_p": 0.44079906734259566,
+      "holm_adjusted_p": 1.0
+    },
+    "piqa": {
+      "new_only_correct": 40,
+      "reference_only_correct": 42,
+      "both_correct": 963,
+      "neither_correct": 793,
+      "net_correct": -2,
+      "percentage_points": -0.1088139281828074,
+      "exact_p": 0.9121566075526039,
+      "holm_adjusted_p": 1.0
+    },
+    "hellaswag": {
+      "new_only_correct": 136,
+      "reference_only_correct": 127,
+      "both_correct": 2570,
+      "neither_correct": 7209,
+      "net_correct": 9,
+      "percentage_points": 0.08962358095996813,
+      "exact_p": 0.6218839979857619,
+      "holm_adjusted_p": 1.0
+    }
+  },
+  "v1_chat_vs_base_arc_easy": {
+    "new_only_correct": 201,
+    "reference_only_correct": 196,
+    "both_correct": 597,
+    "neither_correct": 1382
+  }
+}

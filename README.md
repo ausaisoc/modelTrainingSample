@@ -1,5 +1,20 @@
 # modelTrainingSample
 
+## V1.1 supervised checkpoint, 1 January 2027
+
+[Run details and scores](benchmarks/v1.1.md) · [Aggregate results](benchmarks/benchmarks.json) · [Examples and corrections](benchmarks/v1.1-examples.md)
+
+The January run finished 47,046 supervised updates on 313,635 conversations. It selected 4,791 correct answers on 15,428 multiple-choice questions, compared with 4,761 for V1 chat and 4,806 for December V1.1. Accuracy was 34.60% on ARC-Easy, 22.18% on ARC-Challenge, 54.57% on PIQA and 26.95% on HellaSwag. None of 39 generated factual replies matched the reference exactly. The V1.1 checkpoint has been withdrawn from public download. The weights and training data are private.
+
+### Other training runs observed on 1 January 2027
+
+- [V1.5](https://github.com/ausaisoc/modelTrainingSample/tree/port/rust-mlx-v1.5) continued mixed pretraining of the 350M model.
+- V2.1 continued supervised training with five of eleven experts active. The [V2 branch](https://github.com/ausaisoc/modelTrainingSample/tree/port/rust-mlx-v2) documents the earlier dense pilot. V2.1 has no separate public branch.
+
+See the [dated progress counts](benchmarks/README.md#training-status-on-1-january-2027). These are observations at the time of release.
+
+## V1
+
 The Australian AI Society trained [**EscarpmentLLM 100M**](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M) from scratch on English books and Wikipedia articles. This repository shows how to prepare text, train a looped mixture-of-experts model and tune it for short conversations. The full model has 100,279,936 parameters. A 3.57M version lets you test the pipeline on a CPU.
 
 We trained and evaluated V1 with [Rust and MLX on Apple silicon](rust-mlx/README.md). The [CPU quick start](#try-a-short-run) uses PyTorch. Follow [V1.5 and V2](benchmarks/README.md) for the later runs and their results.
