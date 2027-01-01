@@ -37,6 +37,25 @@ const result = await build({
   entryPoints: ["worker.js"],
   bundle: true,
   platform: "browser",
+  // Bundle only the tokenizer entry point of the pinned Transformers.js version.
+  // The top-level browser bundle also contains an unused registry of model classes.
+  alias: { "@huggingface/transformers": "./node_modules/@huggingface/transformers/src/tokenization_utils.js" },
+  plugins: [
+    {
+      name: "transformers-browser",
+      setup(builder) {
+        // Disable the same Node-only file and runtime adapters as the upstream web build.
+        builder.onResolve({ filter: /^(node:(fs|path|url|stream(\/promises)?)|\.\/onnx-node\.js)$/ }, (args) =>
+          args.importer.includes("@huggingface/transformers/src/")
+            ? { path: args.path, namespace: "node-only" }
+            : undefined,
+        );
+        builder.onLoad({ filter: /.*/, namespace: "node-only" }, () => ({
+          contents: "export default {}; export const Readable = null, pipeline = null;",
+        }));
+      },
+    },
+  ],
   format: "esm",
   target: "es2022",
   conditions: ["onnxruntime-web-use-extern-wasm"],
