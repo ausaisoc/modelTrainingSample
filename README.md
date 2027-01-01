@@ -4,7 +4,7 @@
 
 [V1.1 on Hugging Face](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M-v1.1) · [Run details and scores](benchmarks/v1.1.md) · [Aggregate results](benchmarks/benchmarks.json) · [Examples and corrections](benchmarks/v1.1-examples.md)
 
-The January run finished 47,046 supervised updates on 313,635 conversations. It selected 4,791 correct answers on 15,428 multiple-choice questions, compared with 4,761 for V1 chat and 4,806 for December V1.1. Accuracy was 34.60% on ARC-Easy, 22.18% on ARC-Challenge, 54.57% on PIQA and 26.95% on HellaSwag. None of 39 generated factual replies matched the reference exactly. The Australian AI Society reviews requests for weight access individually. The training data remain private.
+The January run finished 47,046 supervised updates on 313,635 conversations. It selected 4,791 correct answers on 15,428 multiple-choice questions, compared with 4,761 for V1 chat and 4,806 for December V1.1. Accuracy was 34.60% on ARC-Easy, 22.18% on ARC-Challenge, 54.57% on PIQA and 26.95% on HellaSwag. None of 39 generated factual replies matched the reference exactly. [Download the V1.1 weights](https://huggingface.co/au-ai-soc/EscarpmentLLM-100M-v1.1/tree/main/chat) without signing in. The training data remain private.
 
 ### Other training runs observed on 1 January 2027
 
