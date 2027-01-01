@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#102e31" />
+    <title>EscarpmentLLM V1.1 browser player · Australian AI Society</title>
+    <link rel="canonical" href="https://ausaisoc.github.io/modelTrainingSample/" />
+    <meta name="description" content="Run EscarpmentLLM V1.1 with Transformers.js and ONNX Runtime Web on a single CPU thread." />
+    <meta name="keywords" content="EscarpmentLLM, ONNX, INT4, browser inference" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ausaisoc.github.io/modelTrainingSample/" />
+    <meta property="og:title" content="EscarpmentLLM V1.1 browser player · Australian AI Society" />
+    <meta property="og:description" content="Run EscarpmentLLM V1.1 with Transformers.js and ONNX Runtime Web on a single CPU thread." />
+    <meta property="og:image" content="https://ausaisoc.github.io/modelTrainingSample/ridge.svg" />
+    <meta name="twitter:title" content="EscarpmentLLM V1.1 browser player · Australian AI Society" />
+    <meta name="twitter:image" content="https://ausaisoc.github.io/modelTrainingSample/ridge.svg" />
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "EscarpmentLLM V1.1 browser player · Australian AI Society", "description": "Run EscarpmentLLM V1.1 with Transformers.js and ONNX Runtime Web on a single CPU thread.", "url": "https://ausaisoc.github.io/modelTrainingSample/", "applicationCategory": "EducationalApplication", "operatingSystem": "Browser with WebAssembly SIMD", "softwareVersion": "1.1"}</script>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="mark.svg" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="home" href="https://github.com/ausaisoc/modelTrainingSample"
+        ><img src="mark.svg" alt="" width="32" height="32" /> Australian AI Society</a
+      >
+      <nav>
+        <a href="https://github.com/ausaisoc/modelTrainingSample/blob/main/benchmarks/v1.1.md"
+          >Results <span>↗</span></a
+        >
+        <a href="https://huggingface.co/au-ai-soc/EscarpmentLLM-100M-v1.1"
+          >Model card <span>↗</span></a
+        >
+      </nav>
+    </header>
+    <main>
+      <section class="landscape" aria-labelledby="name">
+        <div class="eyebrow"><i></i> Local inference</div>
+        <h1 id="name">EscarpmentLLM <small>v1.1</small></h1>
+        <p>100M parameters <b>·</b> Mixture of experts <b>·</b> INT4</p>
+      </section>
+      <section class="bench" aria-label="Inference session">
+        <div class="meter">
+          <div class="status"><i></i><span id="status" role="status">Starting</span></div>
+          <span id="engine">ONNX · WebAssembly</span>
+        </div>
+        <div class="metric">
+          <label for="first">First token</label><output id="first">—</output> <small>ms</small>
+        </div>
+        <div class="metric">
+          <label for="rate">Decode speed</label><output id="rate">—</output> <small>tok/s</small>
+        </div>
+        <div class="metric">
+          <label for="count">Tokens used</label><output id="count">0</output> <small>/ 512</small>
+        </div>
+        <progress id="progress" max="1" aria-label="Loading model"></progress>
+      </section>
+      <section class="work">
+        <form>
+          <div class="row">
+            <label for="question">Prompt</label>
+            <label class="limit"
+              >Reply limit
+              <select id="limit">
+                <option>16</option>
+                <option>32</option>
+                <option selected>64</option>
+                <option>128</option>
+                <option>256</option>
+              </select>
+              tokens</label
+            >
+          </div>
+          <div class="composer">
+            <textarea
+              id="question" autocomplete="off" spellcheck="false" autocorrect="off"
+              placeholder="Ask a question or try an example…"
+              rows="3"
+              maxlength="5000"
+              required
+            ></textarea>
+            <div class="row">
+              <span id="tip">Enter to run · Shift + Enter for a new line</span>
+              <button id="run" disabled type="submit">Run <span>↵</span></button>
+            </div>
+          </div>
+          <div class="examples">
+            <span>Try</span>
+            <button type="button">Why is the sky blue?</button>
+            <button type="button">What is an island?</button>
+            <button type="button">Write a sentence about the sea.</button>
+          </div>
+        </form>
+        <div class="reply">
+          <div class="row">
+            <h2>Response</h2>
+            <button type="button" id="copy" disabled>Copy</button>
+          </div>
+          <div id="answer" class="empty" aria-live="polite" aria-atomic="true">
+            Run a prompt to see the response.
+          </div>
+          <p id="notice" role="alert" hidden></p>
+        </div>
+      </section>
+      <footer>
+        <p>This player uses the INT4 web graph with 8-bit token embeddings. Each prompt starts a fresh session.<br />Prompts stay in this browser. Answers can be inaccurate.<br />
+          <a href="https://github.com/ausaisoc/modelTrainingSample/tree/main/web-int4">Source on GitHub</a> ·
+          <a href="https://github.com/ausaisoc/modelTrainingSample/releases/tag/v1.1-int4">Offline player</a></p>
+        <details>
+          <summary>Model details</summary>
+          <p>
+            January supervised checkpoint, step 47,046. Transformers.js tokenises the prompt. ONNX
+            Runtime Web runs one CPU thread. The model uses 4-bit projections and n-grams with 8-bit
+            token embeddings. The player expands the projections in memory at load time.
+          </p>
+          <p>
+            Input is lowercased and converted to printable ASCII. Names may change. The 512-token
+            limit includes the prompt, chat markers and answer. Speed excludes model loading and the
+            first generated token.
+          </p>
+          <p>
+            Research model. It can invent facts and repeat itself. Check answers against reliable
+            sources. It cannot speak for Aboriginal or Torres Strait Islander communities.
+          </p>
+          <a href="notices.txt">Software notices</a>
+        </details>
+      </footer>
+      <noscript>JavaScript is required to run the model locally.</noscript>
+    </main>
+  </body>
+</html>
