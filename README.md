@@ -2,6 +2,8 @@
 
 ## V2.1 results, 2 January 2027
 
+[Speed, accuracy and matched Nanbeige comparison](benchmarks/v2.1-inference.md) · [Nanbeige reference scores](benchmarks/nanbeige.md)
+
 V2.1 finished supervised fine-tuning and direct preference optimisation (DPO) on 1 January. On the full set of 15,428 questions, the supervised checkpoint answered 4,915 of 15,428 correctly and DPO answered 4,919 correctly. [See the paired comparison with January V1.1](benchmarks/v2.1.md). V2.1 weights and training data remain private.
 
 ## V1.1 supervised checkpoint, 1 January 2027
