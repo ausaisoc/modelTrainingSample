@@ -1,8 +1,8 @@
 # modelTrainingSample
 
-## V2.1 preliminary results, 2 January 2027
+## V2.1 results, 2 January 2027
 
-V2.1 finished supervised fine-tuning and direct preference optimisation (DPO) on 1 January. On a sample of 128 questions from each of four tasks, the supervised checkpoint answered 184 of 512 correctly and DPO answered 181 correctly. [See the paired comparison with January V1.1](benchmarks/v2.1.md). V2.1 weights and training data remain private.
+V2.1 finished supervised fine-tuning and direct preference optimisation (DPO) on 1 January. On the full set of 15,428 questions, the supervised checkpoint answered 4,915 of 15,428 correctly and DPO answered 4,919 correctly. [See the paired comparison with January V1.1](benchmarks/v2.1.md). V2.1 weights and training data remain private.
 
 ## V1.1 supervised checkpoint, 1 January 2027
 
